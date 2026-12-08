@@ -4,28 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123b4a">
-  <title>Patient Record | PainPath</title>
-
+  <title>My Patient Record | PainPath</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-
   <style>
     :root {
       color-scheme: light;
       --ink: #18313b;
       --muted: #52666e;
       --line: #d7e1e4;
-      --surface: #ffffff;
+      --surface: #fff;
       --page: #f3f7f8;
       --accent: #14566a;
-      --accent-hover: #0d4051;
+      --accent-dark: #0d4051;
       --soft: #eaf2f4;
       --error: #8a2525;
       --focus: #f0b429;
     }
-
     * { box-sizing: border-box; }
-
     body {
       margin: 0;
       background: var(--page);
@@ -34,204 +30,105 @@
       font-size: 1rem;
       line-height: 1.55;
     }
-
     a { color: var(--accent); }
-    a:hover { color: var(--accent-hover); }
-
-    a:focus-visible, button:focus-visible, textarea:focus-visible {
+    a:hover { color: var(--accent-dark); }
+    a:focus-visible, button:focus-visible, input:focus-visible,
+    select:focus-visible, textarea:focus-visible {
       outline: 3px solid var(--focus);
       outline-offset: 3px;
     }
-
-    .site-header {
-      background: #123b4a;
-      color: #fff;
-      padding: 1.15rem 1rem;
-    }
-
-    .header-inner, main {
-      width: min(100% - 2rem, 52rem);
-      margin-inline: auto;
-    }
-
-    .brand {
-      margin: 0;
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: .02em;
-    }
-
-    .site-header p {
-      margin: .2rem 0 0;
-      color: #e0edf0;
-      font-size: .92rem;
-    }
-
+    .site-header { background: #123b4a; color: #fff; padding: 1rem; }
+    .header-inner, main { width: min(100% - 2rem, 58rem); margin-inline: auto; }
+    .brand { margin: 0; font-size: 1.15rem; font-weight: 750; }
+    .site-header p:last-child { margin: .15rem 0 0; color: #e0edf0; font-size: .92rem; }
     main { padding-block: 1.5rem 3rem; }
-
-    h1 {
-      margin: 0 0 .35rem;
-      font-size: clamp(1.65rem, 5vw, 2.15rem);
-      line-height: 1.2;
-    }
-
-    h2 {
-      margin: 0 0 1rem;
-      font-size: 1.2rem;
-    }
-
-    .intro {
-      margin: 0 0 1.25rem;
-      color: var(--muted);
-    }
-
+    h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 5vw, 2.15rem); line-height: 1.2; }
+    h2 { margin: 0 0 1rem; font-size: 1.22rem; }
+    h3 { margin: 1.1rem 0 .45rem; font-size: 1rem; }
+    p { margin-top: .35rem; }
+    .intro, .muted { color: var(--muted); }
     .panel {
       margin-top: 1.15rem;
       padding: clamp(1rem, 4vw, 1.5rem);
       border: 1px solid var(--line);
-      border-radius:  .85rem;
+      border-radius: .85rem;
       background: var(--surface);
       box-shadow: 0 2px 8px rgb(18 59 74 / 5%);
     }
-
-    .identity-grid, .results-grid {
+    .identity-grid, .results-grid, .summary-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: .9rem;
+      gap: .85rem;
     }
-
-    .field, .result {
+    .field, .result, .metric {
       min-width: 0;
       padding: .85rem;
       border: 1px solid var(--line);
       border-radius: .65rem;
       background: #fff;
     }
-
     .field-label, .result-label {
       display: block;
       margin-bottom: .2rem;
       color: var(--muted);
-      font-size: .88rem;
+      font-size: .9rem;
       font-weight: 650;
     }
-
-    .field-value {
-      display: block;
-      overflow-wrap: anywhere;
-      font-weight: 650;
+    .field-value { display: block; overflow-wrap: anywhere; font-weight: 650; }
+    .result-value { display: block; margin-top: .15rem; font-size: 1.2rem; font-weight: 750; overflow-wrap: anywhere; }
+    .result-date { display: block; margin-top: .25rem; color: var(--muted); font-size: .85rem; }
+    .status { margin: 1rem 0 0; padding: .8rem .95rem; border-radius: .55rem; background: var(--soft); }
+    .error { border-left: 4px solid var(--error); background: #fff2f2; color: var(--error); }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+    .control { min-width: 0; }
+    .control.full { grid-column: 1 / -1; }
+    label { display: block; margin-bottom: .3rem; font-weight: 650; }
+    input, select, textarea {
+      width: 100%; min-height: 2.75rem; padding: .65rem .7rem;
+      border: 1px solid #9aadb3; border-radius: .5rem;
+      background: #fff; color: var(--ink); font: inherit;
     }
-
-    .result-value {
-      display: block;
-      margin-top: .15rem;
-      font-size: 1.2rem;
-      font-weight: 750;
-      overflow-wrap: anywhere;
-    }
-
-    .result-date {
-      display: block;
-      margin-top: .25rem;
-      color: var(--muted);
-      font-size: .85rem;
-    }
-
-    .status {
-      margin: 1rem 0 0;
-      padding: .8rem .95rem;
-      border-radius: .55rem;
-      background: var(--soft);
-      color: var(--ink);
-    }
-
-    .error {
-      border-left: 4px solid var(--error);
-      background: #fff2f2;
-      color: var(--error);
-    }
-
-    .muted { color: var(--muted); }
-
+    textarea { min-height: 5.5rem; resize: vertical; }
+    .help { margin: .25rem 0 0; color: var(--muted); font-size: .86rem; }
     button {
-      min-height: 2.75rem;
-      padding: .65rem 1rem;
-      border: 0;
-      border-radius: .55rem;
-      background: var(--accent);
-      color: #fff;
-      font: inherit;
-      font-weight: 650;
-      cursor: pointer;
+      min-height: 2.75rem; padding: .65rem 1rem; border: 0; border-radius: .55rem;
+      background: var(--accent); color: #fff; font: inherit; font-weight: 650; cursor: pointer;
     }
-
-    button:hover { background: var(--accent-hover); }
-
-    button:disabled {
-      cursor: wait;
-      opacity: .7;
-    }
-
-    textarea {
-      display: block;
-      width: 100%;
-      min-height: 5.5rem;
-      margin-top: .75rem;
-      padding: .7rem;
-      border: 1px solid var(--line);
-      border-radius: .5rem;
-      background: #fff;
-      color: var(--ink);
-      font: inherit;
-      overflow-wrap: anywhere;
-    }
-
-    #qr {
-      display: none;
-      width: fit-content;
-      max-width: 100%;
-      margin-top: 1rem;
-      padding: .75rem;
-      border: 1px solid var(--line);
-      border-radius: .5rem;
-      background: #fff;
-    }
-
-    #qr img, #qr canvas {
-      max-width: 100%;
-      height: auto;
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: .8rem 1rem;
-    }
-
+    button:hover { background: var(--accent-dark); }
+    button:disabled { cursor: wait; opacity: .7; }
+    button.secondary { border: 1px solid var(--accent); background: #fff; color: var(--accent); }
+    button.secondary:hover { background: var(--soft); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: 1rem; }
+    .metric strong { display: block; font-size: 1.35rem; }
+    .metric span { color: var(--muted); font-size: .88rem; }
+    .entry-list { display: grid; gap: .75rem; margin-top: 1rem; }
+    .entry-card { padding: .9rem; border: 1px solid var(--line); border-radius: .65rem; }
+    .entry-card h3 { margin: 0 0 .35rem; }
+    .entry-card p { margin: .25rem 0; overflow-wrap: anywhere; }
+    .entry-meta { color: var(--muted); font-size: .88rem; }
+    #qr { display: none; width: fit-content; max-width: 100%; margin-top: 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; }
+    #qr img, #qr canvas { max-width: 100%; height: auto; }
+    #share-link { min-height: 5.5rem; margin-top: .5rem; }
     .footer-actions { margin-top: 1.5rem; }
-
     [hidden] { display: none !important; }
-
-    @media (max-width: 34rem) {
-      .identity-grid, .results-grid { grid-template-columns: 1fr; }
-      .site-header { padding-block: .9rem; }
+    @media (max-width: 36rem) {
+      .identity-grid, .results-grid, .summary-grid, .form-grid { grid-template-columns: 1fr; }
+      .control.full { grid-column: auto; }
       main { padding-top: 1.1rem; }
     }
   </style>
 </head>
-
 <body>
   <header class="site-header">
     <div class="header-inner">
       <p class="brand">PainPath</p>
-      <p>Secure patient record</p>
+      <p>Patient record and daily symptom journal</p>
     </div>
   </header>
 
   <main>
-    <h1>Patient record</h1>
-    <p class="intro">Your patient information and selected recent results from your connected health record.</p>
+    <h1>My patient record</h1>
+    <p class="intro">Review selected health results, record daily pain and discomfort, and prepare a report for conversations with your healthcare team.</p>
 
     <section id="signed-out" class="panel" aria-labelledby="signed-out-title">
       <h2 id="signed-out-title">Sign in to view your record</h2>
@@ -246,22 +143,10 @@
       <section class="panel" aria-labelledby="identity-heading">
         <h2 id="identity-heading">Patient information</h2>
         <div class="identity-grid">
-          <div class="field">
-            <span class="field-label">Name</span>
-            <span class="field-value" id="patient-name">Loading…</span>
-          </div>
-          <div class="field">
-            <span class="field-label">Gender</span>
-            <span class="field-value" id="patient-gender">Loading…</span>
-          </div>
-          <div class="field">
-            <span class="field-label">Date of birth</span>
-            <span class="field-value" id="patient-birth-date">Loading…</span>
-          </div>
-          <div class="field">
-            <span class="field-label">Age</span>
-            <span class="field-value" id="patient-age">Loading…</span>
-          </div>
+          <div class="field"><span class="field-label">Name</span><span class="field-value" id="patient-name">Loading…</span></div>
+          <div class="field"><span class="field-label">Gender</span><span class="field-value" id="patient-gender">Loading…</span></div>
+          <div class="field"><span class="field-label">Date of birth</span><span class="field-value" id="patient-birth-date">Loading…</span></div>
+          <div class="field"><span class="field-label">Age</span><span class="field-value" id="patient-age">Loading…</span></div>
         </div>
       </section>
 
@@ -269,90 +154,154 @@
         <h2 id="results-heading">Recent results</h2>
         <p id="results-loading" class="status" role="status">Loading your recent results…</p>
         <div id="results-grid" class="results-grid" hidden>
-          <div class="result">
-            <span class="result-label">Height</span>
-            <span class="result-value" id="height-value">Not recorded</span>
-            <time class="result-date" id="height-date"></time>
-          </div>
-          <div class="result">
-            <span class="result-label">Blood pressure</span>
-            <span class="result-value" id="bp-value">Not recorded</span>
-            <time class="result-date" id="bp-date"></time>
-          </div>
-          <div class="result">
-            <span class="result-label">HDL</span>
-            <span class="result-value" id="hdl-value">Not recorded</span>
-            <time class="result-date" id="hdl-date"></time>
-          </div>
-          <div class="result">
-            <span class="result-label">LDL</span>
-            <span class="result-value" id="ldl-value">Not recorded</span>
-            <time class="result-date" id="ldl-date"></time>
-          </div>
+          <div class="result"><span class="result-label">Height</span><span class="result-value" id="height-value">Not recorded</span><time class="result-date" id="height-date"></time></div>
+          <div class="result"><span class="result-label">Blood pressure</span><span class="result-value" id="bp-value">Not recorded</span><time class="result-date" id="bp-date"></time></div>
+          <div class="result"><span class="result-label">HDL</span><span class="result-value" id="hdl-value">Not recorded</span><time class="result-date" id="hdl-date"></time></div>
+          <div class="result"><span class="result-label">LDL</span><span class="result-value" id="ldl-value">Not recorded</span><time class="result-date" id="ldl-date"></time></div>
         </div>
         <p id="observations-empty" class="status" hidden>The sandbox patient has no matching observations.</p>
         <p id="observations-error" class="status error" role="alert" hidden></p>
       </section>
 
+      <section class="panel" aria-labelledby="journal-heading">
+        <h2 id="journal-heading">Daily pain and discomfort assessment</h2>
+        <p class="muted">Record what you experienced, when it happened, and anything that may have contributed. Your entries stay in this browser and are not sent to the FHIR server.</p>
+        <form id="pain-form">
+          <div class="form-grid">
+            <div class="control">
+              <label for="assessment-date">Date</label>
+              <input id="assessment-date" name="date" type="date" required>
+            </div>
+            <div class="control">
+              <label for="assessment-time">Time</label>
+              <input id="assessment-time" name="time" type="time">
+            </div>
+            <div class="control">
+              <label for="pain-level">Pain or discomfort level (0–10)</label>
+              <select id="pain-level" name="severity" required>
+                <option value="">Select a level</option>
+                <option value="0">0 – No pain</option><option value="1">1 – Minimal</option>
+                <option value="2">2</option><option value="3">3 – Mild</option>
+                <option value="4">4</option><option value="5">5 – Moderate</option>
+                <option value="6">6</option><option value="7">7 – Severe</option>
+                <option value="8">8</option><option value="9">9</option><option value="10">10 – Worst possible</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="pain-location">Where did you feel it?</label>
+              <input id="pain-location" name="location" maxlength="120" placeholder="For example, lower back">
+            </div>
+            <div class="control full">
+              <label for="symptoms">Pain or discomfort description</label>
+              <textarea id="symptoms" name="symptoms" maxlength="1200" placeholder="Describe the sensation, symptoms, duration, or what you were doing." required></textarea>
+            </div>
+            <div class="control full">
+              <label for="triggers">Possible triggers or contributing factors</label>
+              <input id="triggers" name="triggers" maxlength="500" placeholder="For example, activity, posture, stress, food, lack of sleep">
+              <p class="help">These are observations to discuss with a healthcare professional, not confirmed causes.</p>
+            </div>
+            <div class="control">
+              <label for="impact">Effect on daily activities</label>
+              <select id="impact" name="impact">
+                <option value="">Choose if applicable</option>
+                <option>None</option><option>Mild</option><option>Moderate</option><option>Significant</option><option>Unable to do usual activities</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="relief">What seemed to help?</label>
+              <input id="relief" name="relief" maxlength="300" placeholder="For example, rest or changing position">
+            </div>
+            <div class="control full">
+              <label for="additional-notes">Additional notes</label>
+              <textarea id="additional-notes" name="notes" maxlength="1200" placeholder="Anything else you want to remember or discuss with your provider."></textarea>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit">Save daily assessment</button>
+            <span id="save-status" class="muted" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="patterns-heading">
+        <h2 id="patterns-heading">Your symptom patterns</h2>
+        <p class="muted">A summary of the entries saved in this browser. Patterns are descriptive and do not establish a medical cause or diagnosis.</p>
+        <div class="summary-grid">
+          <div class="metric"><strong id="entry-count">0</strong><span>Assessments recorded</span></div>
+          <div class="metric"><strong id="average-severity">—</strong><span>Average pain level</span></div>
+          <div class="metric"><strong id="highest-severity">—</strong><span>Highest pain level</span></div>
+          <div class="metric"><strong id="common-trigger">—</strong><span>Most frequently noted trigger</span></div>
+        </div>
+        <h3>Recent entries</h3>
+        <div id="journal-empty" class="status">No daily assessments have been recorded yet.</div>
+        <div id="journal-entries" class="entry-list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="report-heading">
+        <h2 id="report-heading">Personalized report for your healthcare provider</h2>
+        <p class="muted">Create a plain-language report from your saved assessments, including pain levels, symptoms, possible triggers, and patterns. Review it before sharing.</p>
+        <div class="actions">
+          <button id="generate-report" type="button">Generate report</button>
+          <button id="download-report" class="secondary" type="button" disabled>Download report</button>
+          <button id="copy-report" class="secondary" type="button" disabled>Copy report</button>
+        </div>
+        <label for="report-output" style="margin-top:1rem">Report preview</label>
+        <textarea id="report-output" readonly placeholder="Your report will appear here." aria-live="polite"></textarea>
+        <p id="report-status" class="muted" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="panel" aria-labelledby="share-heading">
         <h2 id="share-heading">International Patient Summary (IPS)</h2>
-        <p class="muted">Create a shareable SMART Health Link containing this patient's identity and the selected observations displayed above. Only share the link with someone you trust.</p>
+        <p class="muted">Create an IPS document using the Patient and selected Observation resources retrieved for this record. The SMART Health Link service hosts an encrypted copy so it can be opened by a compatible viewer. Do not share it publicly.</p>
         <div class="actions">
-          <button id="share" type="button">Create SMART Health Link</button>
+          <button id="share" type="button">Create IPS SMART Health Link</button>
           <span id="share-status" class="muted" role="status" aria-live="polite"></span>
         </div>
-        <label for="share-link" class="field-label" style="margin-top:.8rem">SMART Health Link</label>
+        <label for="share-link" style="margin-top:.8rem">SMART Health Link viewer URL</label>
         <textarea id="share-link" hidden readonly></textarea>
         <div id="qr" aria-label="QR code for the SMART Health Link"></div>
       </section>
 
-      <div class="footer-actions">
-        <a href="./" id="sign-out">Sign out</a>
-      </div>
+      <div class="footer-actions"><a href="./" id="sign-out">Sign out</a></div>
     </section>
-
     <p id="page-error" class="status error" role="alert" hidden></p>
   </main>
 
   <script>
     var currentSummary = null;
-    var cameBackFromAuth = new URLSearchParams(location.search).has("code")
-      || new URLSearchParams(location.search).has("error")
-      || new URLSearchParams(location.search).has("state");
+    var currentReport = "";
+    var authParams = new URLSearchParams(location.search);
+    var cameBackFromAuth = authParams.has("code") || authParams.has("error") || authParams.has("state");
 
-    // This starts the existing SMART sign-in session, reads the authorized Patient,
-    // and then requests only the Observation codes used on this page.
-    // The student should see the patient identity first and then the recent-results panel.
+    // This completes the existing SMART sign-in flow and reads the signed-in Patient.
+    // It reads the Patient resource through client.patient.read() before requesting observations.
+    // The student should see the patient's identity even while the recent results are loading.
     FHIR.oauth2.ready()
       .then(function (client) {
         return client.patient.read().then(function (patient) {
           showPatient(patient);
           document.getElementById("signed-out").hidden = true;
           document.getElementById("record").hidden = false;
+          setAssessmentDate();
+          loadJournal(client.patient.id);
           return loadObservations(client, patient);
         });
       })
       .catch(function (error) {
-        if (cameBackFromAuth) {
-          showPageError("We could not load the patient record. Please sign in again. " + readableError(error));
-        }
+        if (cameBackFromAuth) showPageError("We could not load your patient record. Please sign in again. " + readableError(error));
       });
 
-    // This requests the LOINC-coded Observation searches for the authorized patient ID.
-    // It reads the returned Bundle entries and keeps the newest matching resource for each result.
-    // The student should see four result rows, or the empty state if no matching observations exist.
+    // This requests each approved LOINC Observation code for the authorized patient's ID.
+    // It reads Bundle.entry[].resource from each FHIR search response and keeps Observation resources only.
+    // The student should see the four requested result rows or a clear empty state.
     function loadObservations(client, patient) {
       var patientId = client.patient.id;
       var codes = ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"];
-
       return Promise.all(codes.map(function (code) {
         return searchObservationCode(client, patientId, code);
       })).then(function (groups) {
         var observations = {};
-        codes.forEach(function (code, index) {
-          observations[code] = groups[index];
-        });
-
+        codes.forEach(function (code, index) { observations[code] = groups[index]; });
         currentSummary = { patient: patient, observations: observations };
         renderResults(observations);
       }).catch(function (error) {
@@ -368,43 +317,37 @@
     }
 
     // This searches Observation for one LOINC code and the authorized patient's ID.
-    // It reads Bundle.entry[].resource and returns only Observation resources.
-    // The student should see the matching results available for that code, without other patients' data.
+    // It reads only the returned Bundle entries and does not request any other FHIR resource type.
+    // The student should see only observations that match the signed-in patient and requested code.
     function searchObservationCode(client, patientId, code) {
       var query = "Observation?patient=" + encodeURIComponent(patientId)
-        + "&code=" + encodeURIComponent("http://loinc.org|" + code)
-        + "&_count=100";
-
+        + "&code=" + encodeURIComponent("http://loinc.org|" + code) + "&_count=100";
       return client.request(query).then(function (bundle) {
         return ((bundle && bundle.entry) || [])
           .map(function (entry) { return entry && entry.resource; })
-          .filter(function (resource) {
-            return resource && resource.resourceType === "Observation";
-          });
+          .filter(function (resource) { return resource && resource.resourceType === "Observation"; });
       });
     }
 
-    // This selects the most recent observation using effectiveDateTime, then issued.
-    // It reads those date fields and safely handles missing dates.
-    // The student should see the newest result for each requested code.
+    // This chooses the newest matching observation using effectiveDateTime or issued.
+    // It reads those date fields and treats a missing or invalid date as the oldest.
+    // The student should see the most recent result for each requested code.
     function newestObservation(items) {
       if (!items || !items.length) return null;
-      return items.slice().sort(function (a, b) {
-        return observationDate(b) - observationDate(a);
-      })[0];
+      return items.slice().sort(function (a, b) { return observationDate(b) - observationDate(a); })[0];
     }
 
-    // This converts the Observation effectiveDateTime or issued field into a sortable date.
-    // It reads effectiveDateTime first and issued second; missing dates sort as the oldest.
-    // The student should see newer results before older results.
+    // This reads effectiveDateTime first and issued second to compare observation dates.
+    // It returns a sortable date and safely handles a missing or invalid date.
+    // The student should see the newest available observation selected consistently.
     function observationDate(resource) {
       var value = resource && (resource.effectiveDateTime || resource.issued);
       var date = value ? new Date(value) : new Date(0);
       return isNaN(date.getTime()) ? new Date(0) : date;
     }
 
-    // This reads valueQuantity.value and valueQuantity.unit from a result Observation.
-    // It displays the number and unit together, or "Not recorded" when no quantity exists.
+    // This reads valueQuantity.value and valueQuantity.unit from an Observation.
+    // It displays the number and unit together, or "Not recorded" when a quantity is missing.
     // The student should see a readable value such as "170 cm".
     function quantityText(resource) {
       var quantity = resource && resource.valueQuantity;
@@ -412,43 +355,29 @@
       return String(quantity.value) + (quantity.unit ? " " + quantity.unit : "");
     }
 
-    // This reads the blood-pressure panel's component array for systolic 8480-6 and diastolic 8462-4.
-    // It reads each component's code and valueQuantity value/unit; separate observations are the fallback.
-    // The student should see blood pressure as systolic/diastolic with a unit, or "Not recorded".
+    // This reads systolic and diastolic valueQuantity fields from a blood-pressure panel's component array.
+    // It matches component LOINC codes 8480-6 and 8462-4 and falls back to separate observations.
+    // The student should see systolic/diastolic with the unit, or "Not recorded".
     function bloodPressureText(panel, systolic, diastolic) {
-      var systolicValue = null;
-      var diastolicValue = null;
-
+      var sys = null, dia = null;
       if (panel && Array.isArray(panel.component)) {
         panel.component.forEach(function (component) {
-          var componentCodes = (component.code && component.code.coding) || [];
-          componentCodes.forEach(function (coding) {
-            if (coding.system === "http://loinc.org" && coding.code === "8480-6") {
-              systolicValue = component.valueQuantity;
-            }
-            if (coding.system === "http://loinc.org" && coding.code === "8462-4") {
-              diastolicValue = component.valueQuantity;
-            }
+          ((component.code && component.code.coding) || []).forEach(function (coding) {
+            if (coding.system === "http://loinc.org" && coding.code === "8480-6") sys = component.valueQuantity;
+            if (coding.system === "http://loinc.org" && coding.code === "8462-4") dia = component.valueQuantity;
           });
         });
       }
-
-      if (!systolicValue && systolic) systolicValue = systolic.valueQuantity;
-      if (!diastolicValue && diastolic) diastolicValue = diastolic.valueQuantity;
-
-      if (!systolicValue || systolicValue.value == null
-          || !diastolicValue || diastolicValue.value == null) {
-        return "Not recorded";
-      }
-
-      var unit = systolicValue.unit || diastolicValue.unit || "";
-      return String(systolicValue.value) + "/" + String(diastolicValue.value)
-        + (unit ? " " + unit : "");
+      if (!sys && systolic) sys = systolic.valueQuantity;
+      if (!dia && diastolic) dia = diastolic.valueQuantity;
+      if (!sys || sys.value == null || !dia || dia.value == null) return "Not recorded";
+      var unit = sys.unit || dia.unit || "";
+      return String(sys.value) + "/" + String(dia.value) + (unit ? " " + unit : "");
     }
 
-    // This displays the four patient-facing result rows and their result dates.
-    // It reads the selected Observation values and effectiveDateTime/issued fields.
-    // The student should see Height, Blood pressure, HDL, and LDL with dates when available.
+    // This displays Height, Blood pressure, HDL, and LDL with their dates.
+    // It reads the selected observations, their valueQuantity fields, and effectiveDateTime/issued.
+    // The student should see the four patient-facing result rows and an empty state when no code matches.
     function renderResults(observations) {
       var height = newestObservation(observations["8302-2"] || []);
       var panel = newestObservation(observations["85354-9"] || []);
@@ -456,21 +385,19 @@
       var diastolic = newestObservation(observations["8462-4"] || []);
       var hdl = newestObservation(observations["2085-9"] || []);
       var ldl = newestObservation(observations["13457-7"] || []);
-
       setResult("height", quantityText(height), height);
       setResult("bp", bloodPressureText(panel, systolic, diastolic), panel || newestObservation([systolic, diastolic].filter(Boolean)));
       setResult("hdl", quantityText(hdl), hdl);
       setResult("ldl", quantityText(ldl), ldl);
-
       var hasAny = !!(height || panel || systolic || diastolic || hdl || ldl);
       document.getElementById("results-loading").hidden = true;
       document.getElementById("results-grid").hidden = false;
       document.getElementById("observations-empty").hidden = hasAny;
     }
 
-    // This writes one result value and its date into the matching visible result row.
-    // It reads the already-selected Observation's effectiveDateTime or issued field.
-    // The student should see "Not recorded" when the value is absent and a date when supplied.
+    // This places one result value and optional date in its visible result row.
+    // It reads the selected Observation's effectiveDateTime or issued field.
+    // The student should see the value or "Not recorded", plus a date when supplied.
     function setResult(prefix, value, resource) {
       document.getElementById(prefix + "-value").textContent = value || "Not recorded";
       var dateNode = document.getElementById(prefix + "-date");
@@ -480,17 +407,17 @@
       else dateNode.removeAttribute("datetime");
     }
 
-    // This formats a FHIR date for display without changing the stored value.
-    // It reads the date string from the Observation and uses the browser's date formatter.
-    // The student should see a readable date beneath a result when a date exists.
+    // This formats an observation date for the patient-facing results list.
+    // It reads the date string from effectiveDateTime or issued.
+    // The student should see a familiar date instead of a raw timestamp when possible.
     function formatDate(value) {
       var date = new Date(value);
       return isNaN(date.getTime()) ? value : date.toLocaleDateString();
     }
 
-    // This safely formats a Patient name whether name, given, or family is missing.
-    // It reads Patient.name as a list, prefers the official name, and falls back to text/given/family.
-    // The student should see a name or "Name not recorded" instead of a page error.
+    // This safely formats Patient.name as a list and tolerates missing given or family names.
+    // It reads the official name when present, then text, given, and family as available.
+    // The student should see a readable name or "Name not recorded".
     function formatName(patient) {
       var names = Array.isArray(patient && patient.name) ? patient.name : [];
       var name = names.filter(function (item) { return item && item.use === "official"; })[0]
@@ -501,25 +428,22 @@
       return (given + " " + (name.family || "")).trim() || "Name not recorded";
     }
 
-    // This calculates age from Patient.birthDate while accounting for whether the birthday has passed.
+    // This calculates age from Patient.birthDate and accounts for whether the birthday has passed.
     // It reads Patient.birthDate and returns a plain-language age.
     // The student should see an age in years or "Age not recorded".
     function formatAge(birthDate) {
       if (!birthDate) return "Age not recorded";
       var parts = birthDate.split("-");
-      var year = Number(parts[0]);
-      var month = Number(parts[1] || 1) - 1;
-      var day = Number(parts[2] || 1);
+      var year = Number(parts[0]), month = Number(parts[1] || 1) - 1, day = Number(parts[2] || 1);
       if (!year || isNaN(year)) return "Age not recorded";
-      var today = new Date();
-      var age = today.getFullYear() - year;
-      if (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day)) age -= 1;
+      var today = new Date(), age = today.getFullYear() - year;
+      if (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day)) age--;
       return age >= 0 ? age + " years" : "Age not recorded";
     }
 
-    // This displays the authorized Patient identity fields before Observation results finish loading.
+    // This displays the Patient identity fields before the observation searches complete.
     // It reads Patient.name, gender, birthDate, and the calculated age.
-    // The student should still see patient identity if an Observation request fails.
+    // The student should still see identity information if an Observation search fails.
     function showPatient(patient) {
       document.getElementById("patient-name").textContent = formatName(patient);
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
@@ -527,14 +451,257 @@
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
     }
 
-    // This creates an IPS document Bundle from only the authorized Patient and the selected Observation resources.
-    // It reads the Patient and Observation resources already retrieved for this page; it does not request other resource types.
-    // The student should get a document bundle with a Patient section and a Results section for sharing.
+    // This sets today's date in the daily assessment form.
+    // It reads the browser's local calendar date and formats it for the date input.
+    // The student should see today's date prefilled when the journal opens.
+    function setAssessmentDate() {
+      var now = new Date();
+      var localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      document.getElementById("assessment-date").value = localDate;
+    }
+
+    // This creates a browser-local storage key scoped to the signed-in Patient ID.
+    // It reads the authorized patient ID and does not send it to a server.
+    // The student should see separate journal entries for each patient using this browser.
+    function journalStorageKey(patientId) {
+      return "painpath-journal-" + encodeURIComponent(patientId);
+    }
+
+    // This loads the current patient's saved pain assessments from localStorage.
+    // It reads the patient-specific storage key and parses the saved JSON entries.
+    // The student should see previous entries and their symptom-pattern summary on this browser.
+    function loadJournal(patientId) {
+      var entries = [];
+      try {
+        entries = JSON.parse(localStorage.getItem(journalStorageKey(patientId)) || "[]");
+        if (!Array.isArray(entries)) entries = [];
+      } catch (error) {
+        entries = [];
+        document.getElementById("save-status").textContent = "Saved journal data could not be read in this browser.";
+      }
+      renderJournal(entries);
+    }
+
+    // This saves one daily assessment in the browser for the currently authorized patient.
+    // It reads the form fields and stores them under the patient's localStorage key, not in FHIR.
+    // The student should see a saved confirmation and the updated journal and pattern summary.
+    function saveAssessment(event) {
+      event.preventDefault();
+      if (!currentSummary || !currentSummary.patient || !currentSummary.patient.id) return;
+      var form = document.getElementById("pain-form");
+      var formData = new FormData(form);
+      var entry = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2),
+        date: String(formData.get("date") || ""),
+        time: String(formData.get("time") || ""),
+        severity: Number(formData.get("severity")),
+        location: String(formData.get("location") || "").trim(),
+        symptoms: String(formData.get("symptoms") || "").trim(),
+        triggers: String(formData.get("triggers") || "").trim(),
+        impact: String(formData.get("impact") || ""),
+        relief: String(formData.get("relief") || "").trim(),
+        notes: String(formData.get("notes") || "").trim()
+      };
+      if (!entry.date || !entry.symptoms || !Number.isInteger(entry.severity) || entry.severity < 0 || entry.severity > 10) {
+        document.getElementById("save-status").textContent = "Enter a date, pain level, and symptom description.";
+        return;
+      }
+      try {
+        var key = journalStorageKey(currentSummary.patient.id);
+        var entries = JSON.parse(localStorage.getItem(key) || "[]");
+        if (!Array.isArray(entries)) entries = [];
+        entries.push(entry);
+        localStorage.setItem(key, JSON.stringify(entries));
+        form.reset();
+        setAssessmentDate();
+        document.getElementById("save-status").textContent = "Assessment saved in this browser.";
+        renderJournal(entries);
+        currentReport = "";
+        document.getElementById("report-output").value = "";
+        document.getElementById("download-report").disabled = true;
+        document.getElementById("copy-report").disabled = true;
+      } catch (error) {
+        document.getElementById("save-status").textContent = "Could not save this entry in the browser. Check available storage space or browser privacy settings.";
+      }
+    }
+
+    // This summarizes saved pain entries and lists the most recent assessments.
+    // It reads severity, triggers, dates, symptoms, and related notes from localStorage data.
+    // The student should see counts, average and highest pain levels, recurring trigger notes, and recent entries.
+    function renderJournal(entries) {
+      var count = entries.length;
+      var average = count ? entries.reduce(function (sum, item) { return sum + Number(item.severity || 0); }, 0) / count : null;
+      var highest = count ? Math.max.apply(null, entries.map(function (item) { return Number(item.severity || 0); })) : null;
+      var triggerCounts = {};
+      entries.forEach(function (item) {
+        splitTags(item.triggers).forEach(function (trigger) {
+          var key = trigger.toLowerCase();
+          if (!triggerCounts[key]) triggerCounts[key] = { label: trigger, count: 0 };
+          triggerCounts[key].count++;
+        });
+      });
+      var common = Object.keys(triggerCounts).sort(function (a, b) {
+        return triggerCounts[b].count - triggerCounts[a].count;
+      })[0];
+      document.getElementById("entry-count").textContent = String(count);
+      document.getElementById("average-severity").textContent = average == null ? "—" : average.toFixed(1) + " / 10";
+      document.getElementById("highest-severity").textContent = highest == null ? "—" : highest + " / 10";
+      document.getElementById("common-trigger").textContent = common ? triggerCounts[common].label + " (" + triggerCounts[common].count + ")" : "Not noted";
+      var list = document.getElementById("journal-entries");
+      list.textContent = "";
+      document.getElementById("journal-empty").hidden = count > 0;
+      entries.slice().sort(function (a, b) {
+        return (b.date + "T" + (b.time || "00:00")).localeCompare(a.date + "T" + (a.time || "00:00"));
+      }).slice(0, 10).forEach(function (item) {
+        var card = document.createElement("article");
+        card.className = "entry-card";
+        var heading = document.createElement("h3");
+        heading.textContent = formatJournalDate(item.date) + (item.time ? " · " + item.time : "");
+        card.appendChild(heading);
+        addEntryLine(card, "Pain level: " + item.severity + "/10");
+        if (item.location) addEntryLine(card, "Location: " + item.location);
+        addEntryLine(card, "Symptoms: " + item.symptoms);
+        if (item.triggers) addEntryLine(card, "Possible triggers: " + item.triggers);
+        if (item.impact) addEntryLine(card, "Effect on activities: " + item.impact);
+        if (item.relief) addEntryLine(card, "What helped: " + item.relief);
+        if (item.notes) addEntryLine(card, "Notes: " + item.notes);
+        list.appendChild(card);
+      });
+    }
+
+    // This adds a text-only line to a journal entry card.
+    // It reads the supplied label and value and assigns them as text, not HTML.
+    // The student should see patient-entered information safely displayed without interpreting it as markup.
+    function addEntryLine(parent, text) {
+      var line = document.createElement("p");
+      line.textContent = text;
+      parent.appendChild(line);
+    }
+
+    // This splits comma- or semicolon-separated trigger notes into comparable labels.
+    // It reads the patient's trigger text and returns trimmed non-empty terms.
+    // The student should see repeated trigger terms counted consistently in the pattern summary.
+    function splitTags(value) {
+      return String(value || "").split(/[,;]/).map(function (item) { return item.trim(); }).filter(Boolean);
+    }
+
+    // This formats the assessment date for display in the journal and report.
+    // It reads a YYYY-MM-DD date string and formats it using the browser locale.
+    // The student should see a readable date for each assessment.
+    function formatJournalDate(value) {
+      if (!value) return "Date not recorded";
+      var parts = value.split("-");
+      if (parts.length !== 3) return value;
+      var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return isNaN(date.getTime()) ? value : date.toLocaleDateString();
+    }
+
+    // This creates a personalized text report from the current patient's saved pain assessments.
+    // It reads the saved dates, severity, symptoms, possible triggers, activity impact, relief, and notes.
+    // The student should see a concise summary that can be reviewed and shared with a healthcare provider.
+    function generateReport() {
+      if (!currentSummary || !currentSummary.patient) return;
+      var key = journalStorageKey(currentSummary.patient.id);
+      var entries = [];
+      try { entries = JSON.parse(localStorage.getItem(key) || "[]"); } catch (error) { entries = []; }
+      if (!Array.isArray(entries) || !entries.length) {
+        currentReport = "PainPath symptom report\n\nNo daily pain or discomfort assessments have been recorded in this browser yet.";
+      } else {
+        var ordered = entries.slice().sort(function (a, b) {
+          return (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
+        });
+        var avg = ordered.reduce(function (sum, item) { return sum + Number(item.severity || 0); }, 0) / ordered.length;
+        var triggers = {};
+        ordered.forEach(function (item) {
+          splitTags(item.triggers).forEach(function (tag) {
+            var normalized = tag.toLowerCase();
+            if (!triggers[normalized]) triggers[normalized] = { label: tag, count: 0 };
+            triggers[normalized].count++;
+          });
+        });
+        var repeated = Object.keys(triggers).sort(function (a, b) { return triggers[b].count - triggers[a].count; });
+        var patient = currentSummary.patient;
+        var lines = [
+          "PainPath — Patient Pain and Discomfort Report",
+          "Patient: " + formatName(patient),
+          "Report created: " + new Date().toLocaleString(),
+          "Assessment period: " + formatJournalDate(ordered[0].date) + " to " + formatJournalDate(ordered[ordered.length - 1].date),
+          "Number of assessments: " + ordered.length,
+          "Average pain/discomfort level: " + avg.toFixed(1) + " out of 10",
+          "Highest recorded level: " + Math.max.apply(null, ordered.map(function (item) { return Number(item.severity || 0); })) + " out of 10",
+          "",
+          "Frequently noted possible triggers:"
+        ];
+        if (repeated.length) {
+          repeated.forEach(function (tag) { lines.push("- " + triggers[tag].label + " (noted " + triggers[tag].count + " time(s))"); });
+        } else lines.push("- No possible triggers were entered.");
+        lines.push("", "Assessment details:");
+        ordered.forEach(function (item) {
+          lines.push(
+            "- " + formatJournalDate(item.date) + (item.time ? " at " + item.time : "")
+            + " | Pain/discomfort: " + item.severity + "/10"
+            + (item.location ? " | Location: " + item.location : "")
+            + "\n  Symptoms: " + item.symptoms
+            + (item.triggers ? "\n  Possible triggers: " + item.triggers : "")
+            + (item.impact ? "\n  Effect on activities: " + item.impact : "")
+            + (item.relief ? "\n  What seemed to help: " + item.relief : "")
+            + (item.notes ? "\n  Notes: " + item.notes : "")
+          );
+        });
+        lines.push(
+          "",
+          "Questions or topics to discuss with the healthcare provider:",
+          "- Do these symptoms or possible triggers suggest a pattern worth evaluating?",
+          "- Are any further assessments or changes to the care plan appropriate?",
+          "",
+          "This report summarizes patient-entered observations. It does not establish a diagnosis, confirm a trigger, or replace medical advice."
+        );
+        currentReport = lines.join("\n");
+      }
+      document.getElementById("report-output").value = currentReport;
+      document.getElementById("download-report").disabled = false;
+      document.getElementById("copy-report").disabled = false;
+      document.getElementById("report-status").textContent = "Report generated. Review it for accuracy before sharing.";
+    }
+
+    // This downloads the generated patient symptom report as a plain text file.
+    // It reads the report text created by generateReport() and saves a local file.
+    // The student should receive a report file that can be reviewed before sharing.
+    function downloadReport() {
+      if (!currentReport) return;
+      var blob = new Blob([currentReport], { type: "text/plain;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "painpath-symptom-report.txt";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      document.getElementById("report-status").textContent = "Report downloaded.";
+    }
+
+    // This copies the generated report to the clipboard when the browser allows it.
+    // It reads the report preview text and writes it to the user's clipboard after a button click.
+    // The student should see a confirmation or a message to select and copy the report manually.
+    async function copyReport() {
+      if (!currentReport) return;
+      try {
+        await navigator.clipboard.writeText(currentReport);
+        document.getElementById("report-status").textContent = "Report copied to clipboard.";
+      } catch (error) {
+        document.getElementById("report-status").textContent = "Copy is unavailable here. Select the report text and copy it manually.";
+      }
+    }
+
+    // This builds an IPS document Bundle from the Patient and the selected Observation resources already read.
+    // It reads the patient and matching Observation resources held in memory; it does not create FHIR server resources.
+    // The student should see a document Bundle with Patient information and a Results section.
     function ipsBundle(data) {
       var patient = cloneResource(data.patient);
       var patientEntry = makeEntry(patient);
-      var observationResources = collectSelectedObservations(data.observations).map(cloneResource);
-      var observationEntries = observationResources.map(makeEntry);
+      var observations = collectSelectedObservations(data.observations).map(cloneResource);
+      var observationEntries = observations.map(makeEntry);
       var composition = {
         resourceType: "Composition",
         id: makeId(),
@@ -543,24 +710,17 @@
         subject: { reference: patientEntry.fullUrl },
         date: new Date().toISOString(),
         title: "International Patient Summary",
-        author: [{ display: "PainPath SMART Patient App" }],
+        author: [{ display: "PainPath Patient App" }],
         section: [
-          {
-            title: "Patient information",
-            code: loinc("60591-5", "Patient summary Document"),
-            entry: [{ reference: patientEntry.fullUrl }]
-          },
+          { title: "Patient information", code: loinc("60591-5", "Patient summary Document"), entry: [{ reference: patientEntry.fullUrl }] },
           {
             title: "Results",
             code: loinc("30954-2", "Relevant diagnostic tests/laboratory data"),
-            entry: observationEntries.map(function (item) {
-              return { reference: item.fullUrl };
-            }),
+            entry: observationEntries.map(function (item) { return { reference: item.fullUrl }; }),
             emptyReason: observationEntries.length ? undefined : { text: "No information available" }
           }
         ]
       };
-
       return {
         resourceType: "Bundle",
         type: "document",
@@ -569,31 +729,31 @@
       };
     }
 
-    // This copies a FHIR resource before adding any missing identifier.
-    // It reads the resource object already held in memory and avoids modifying the original Patient/Observation.
-    // The student should see the same clinical data in the generated IPS without changing the live record.
+    // This copies a FHIR resource before including it in the IPS document.
+    // It reads the resource already retrieved and prevents edits to the in-memory original.
+    // The student should see the same source data in the generated document.
     function cloneResource(resource) {
       return JSON.parse(JSON.stringify(resource));
     }
 
-    // This creates the document entry URL used to connect resources inside the IPS Bundle.
-    // It reads the resource ID or creates a UUID when one is absent.
-    // The student should see valid internal references in the generated document.
+    // This creates an internal document reference for a Patient, Composition, or Observation entry.
+    // It reads the resource ID or assigns a local UUID if an ID is missing.
+    // The student should see valid internal references in the IPS document Bundle.
     function makeEntry(resource) {
       if (!resource.id) resource.id = makeId();
-      return { fullUrl: "urn:uuid:" + resource.id, resource: resource };
+      return { fullUrl: "urn:uuid:" + makeId(), resource: resource };
     }
 
-    // This creates a unique ID for IPS resources that do not already have one.
-    // It reads no patient data and generates an identifier only for the in-memory document.
-    // The student should see a complete IPS Bundle even when a resource has no ID.
+    // This generates a unique identifier for an IPS document resource that has no ID.
+    // It reads no clinical fields and changes only the locally assembled document object.
+    // The student should see every document entry receive an internal identifier.
     function makeId() {
       return (crypto.randomUUID ? crypto.randomUUID() : "painpath-" + Date.now() + "-" + Math.random().toString(16).slice(2));
     }
 
-    // This collects only the selected height, blood-pressure, HDL, and LDL observations for the IPS.
-    // It reads the same Observation groups displayed on screen and avoids including unrelated observations.
-    // The student should see only the selected results in the shareable IPS document.
+    // This selects only the requested height, blood pressure, HDL, and LDL observations for the IPS.
+    // It reads the Observation groups used on screen and excludes unrelated observation codes.
+    // The student should see only the requested result types in the IPS document.
     function collectSelectedObservations(observations) {
       var selected = [];
       ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"].forEach(function (code) {
@@ -604,23 +764,16 @@
       return selected;
     }
 
-    // This creates the LOINC coding used to label IPS document sections.
+    // This creates the LOINC coding used for IPS document labels.
     // It reads the supplied code and display text and returns a FHIR CodeableConcept.
-    // The student should see coded section labels in the generated IPS.
+    // The student should see coded section labels in the IPS document.
     function loinc(code, display) {
-      return {
-        coding: [{
-          system: "http://loinc.org",
-          code: code,
-          display: display
-        }]
-      };
+      return { coding: [{ system: "http://loinc.org", code: code, display: display }] };
     }
 
-    // This encrypts the IPS Bundle, uploads the encrypted file to the SMART Health Link demo service,
-    // and creates a viewer URL containing the decryption key.
-    // It reads the Patient and selected Observations already loaded above; it does not make additional FHIR reads.
-    // The student should see a copyable SMART Health Link and a QR code when creation succeeds.
+    // This encrypts the IPS Bundle and requests a SMART Health Link from the demo link service.
+    // It reads the Patient and selected Observation resources already loaded and sends only the encrypted IPS file.
+    // The student should see a SMART Health Link URL and QR code if the external service accepts the request.
     async function createHealthLink(data) {
       var status = document.getElementById("share-status");
       var button = document.getElementById("share");
@@ -634,7 +787,6 @@
         var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
           .setProtectedHeader({ alg: "dir", enc: "A256GCM", cty: "application/fhir+json" })
           .encrypt(keyBytes);
-
         status.textContent = "Creating the secure link…";
         var created = await fetch("https://api.vaxx.link/api/shl", {
           method: "POST",
@@ -642,31 +794,21 @@
           body: "{}"
         });
         if (!created.ok) throw new Error("The health-link service could not create a link (HTTP " + created.status + ").");
-
         var shl = await created.json();
         var uploaded = await fetch("https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file", {
           method: "POST",
-          headers: {
-            "content-type": "application/fhir+json",
-            authorization: "Bearer " + shl.managementToken
-          },
+          headers: { "content-type": "application/fhir+json", authorization: "Bearer " + shl.managementToken },
           body: token
         });
         if (!uploaded.ok) throw new Error("The encrypted IPS could not be uploaded (HTTP " + uploaded.status + ").");
-
-        var payload = {
-          url: "https://api.vaxx.link/api/shl/" + shl.id,
-          key: key,
-          label: "International Patient Summary"
-        };
+        var payload = { url: "https://api.vaxx.link/api/shl/" + shl.id, key: key, label: "International Patient Summary" };
         var shlink = "shlink:/" + base64url(JSON.stringify(payload));
         var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
-
         var box = document.getElementById("share-link");
         box.hidden = false;
         box.value = viewer;
         drawQr(viewer);
-        status.textContent = "SMART Health Link created. Copy the link or scan the QR code. Share it only with someone you trust.";
+        status.textContent = "SMART Health Link created. Review the recipient and share securely.";
       } catch (error) {
         status.textContent = "Could not create the SMART Health Link. " + readableError(error);
       } finally {
@@ -674,24 +816,19 @@
       }
     }
 
-    // This renders a QR code for the generated SMART Health Link.
-    // It reads the viewer URL created by createHealthLink().
-    // The student should see a scannable QR code beneath the link.
+    // This creates a QR code from the SMART Health Link viewer URL.
+    // It reads the URL produced after the encrypted IPS has been hosted.
+    // The student should see a scannable QR code under the link.
     function drawQr(url) {
       var holder = document.getElementById("qr");
       holder.textContent = "";
       holder.style.display = "block";
-      new QRCode(holder, {
-        text: url,
-        width: 220,
-        height: 220,
-        correctLevel: QRCode.CorrectLevel.L
-      });
+      new QRCode(holder, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L });
     }
 
-    // This converts the encryption key or link payload to URL-safe Base64.
-    // It reads a string or byte array and encodes it without padding.
-    // The student should see a valid compact value embedded in the SMART Health Link.
+    // This converts encryption bytes or a text payload to URL-safe Base64.
+    // It reads the supplied bytes or text and removes padding and URL-unsafe characters.
+    // The student should see a compact value suitable for a SMART Health Link.
     function base64url(value) {
       var bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
       var binary = "";
@@ -699,29 +836,33 @@
       return btoa(binary).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     }
 
-    // This turns a technical error into a short message suitable for the patient-facing page.
-    // It reads the error message when available and otherwise supplies a general explanation.
-    // The student should see readable text rather than a blank page or an unhandled exception.
+    // This turns a technical error into a short message for the patient-facing page.
+    // It reads the available error message and uses a general fallback when none exists.
+    // The student should see readable text instead of a blank page.
     function readableError(error) {
       return error && error.message ? error.message : "Please try again or contact the app administrator.";
     }
 
-    // This displays a page-level sign-in or Patient-read error as visible text.
-    // It reads the error returned by the SMART client and writes a plain-language message.
-    // The student should see an explanation if the patient identity itself cannot be loaded.
+    // This displays a patient sign-in or Patient-read error as visible page text.
+    // It reads the SMART client error and places a plain-language explanation on screen.
+    // The student should see why the patient record could not be loaded.
     function showPageError(message) {
       var node = document.getElementById("page-error");
       node.textContent = message;
       node.hidden = false;
     }
 
+    document.getElementById("pain-form").addEventListener("submit", saveAssessment);
+    document.getElementById("generate-report").addEventListener("click", generateReport);
+    document.getElementById("download-report").addEventListener("click", downloadReport);
+    document.getElementById("copy-report").addEventListener("click", copyReport);
     document.getElementById("share").addEventListener("click", function () {
       if (currentSummary) createHealthLink(currentSummary);
     });
 
-    // This ends the local SMART app session and returns to the signed-out landing page.
-    // It clears sessionStorage and does not create, update, or delete any FHIR resource.
-    // The student should return to the signed-out view and be able to sign in again.
+    // This signs out of the local SMART app session and returns to the signed-out landing page.
+    // It clears the SMART session cache but intentionally keeps the browser-local symptom journal.
+    // The student should return to the signed-out view; journal entries remain on this browser for that patient.
     document.getElementById("sign-out").addEventListener("click", function (event) {
       event.preventDefault();
       sessionStorage.clear();
