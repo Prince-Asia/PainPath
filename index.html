@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -165,7 +166,7 @@
 
       <section class="panel" aria-labelledby="journal-heading">
         <h2 id="journal-heading">Daily pain and discomfort assessment</h2>
-        <p class="muted">Record what you experienced, when it happened, and anything that may have contributed. Your entries stay in this browser and are not sent to the FHIR server.</p>
+        <p class="muted">Record what you experienced, when it happened, and anything that may have contributed. Your assessments are saved to the FHIR server as QuestionnaireResponse resources associated with your patient record.</p>
         <form id="pain-form">
           <div class="form-grid">
             <div class="control">
@@ -225,7 +226,7 @@
 
       <section class="panel" aria-labelledby="patterns-heading">
         <h2 id="patterns-heading">Your symptom patterns</h2>
-        <p class="muted">A summary of the entries saved in this browser. Patterns are descriptive and do not establish a medical cause or diagnosis.</p>
+        <p class="muted">A summary of the assessments retrieved from your FHIR patient record. Patterns are descriptive and do not establish a medical cause or diagnosis.</p>
         <div class="summary-grid">
           <div class="metric"><strong id="entry-count">0</strong><span>Assessments recorded</span></div>
           <div class="metric"><strong id="average-severity">—</strong><span>Average pain level</span></div>
@@ -239,7 +240,7 @@
 
       <section class="panel" aria-labelledby="report-heading">
         <h2 id="report-heading">Personalized report for your healthcare provider</h2>
-        <p class="muted">Create a plain-language report from your saved assessments, including pain levels, symptoms, possible triggers, and patterns. Review it before sharing.</p>
+        <p class="muted">Create a plain-language report from your FHIR-saved assessments, including pain levels, symptoms, possible triggers, and patterns. Review it before sharing.</p>
         <div class="actions">
           <button id="generate-report" type="button">Generate report</button>
           <button id="download-report" class="secondary" type="button" disabled>Download report</button>
@@ -270,20 +271,37 @@
   <script>
     var currentSummary = null;
     var currentReport = "";
+    var currentClient = null;
+    var currentEntries = [];
+
+    // These linkIds connect the PainPath form fields to the FHIR QuestionnaireResponse items.
+    var PAIN_QUESTION_LINKS = {
+      date: "assessment-date",
+      time: "assessment-time",
+      severity: "pain-level",
+      location: "pain-location",
+      symptoms: "symptoms",
+      triggers: "triggers",
+      impact: "impact",
+      relief: "relief",
+      notes: "additional-notes"
+    };
+
     var authParams = new URLSearchParams(location.search);
     var cameBackFromAuth = authParams.has("code") || authParams.has("error") || authParams.has("state");
 
     // This completes the existing SMART sign-in flow and reads the signed-in Patient.
-    // It reads the Patient resource through client.patient.read() before requesting observations.
-    // The student should see the patient's identity even while the recent results are loading.
+    // It reads the Patient resource through client.patient.read() before requesting observations and journal entries.
+    // The student should see the patient's identity while the FHIR data is loading.
     FHIR.oauth2.ready()
       .then(function (client) {
+        currentClient = client;
         return client.patient.read().then(function (patient) {
           showPatient(patient);
           document.getElementById("signed-out").hidden = true;
           document.getElementById("record").hidden = false;
           setAssessmentDate();
-          loadJournal(client.patient.id);
+          loadJournal(client);
           return loadObservations(client, patient);
         });
       })
@@ -460,38 +478,106 @@
       document.getElementById("assessment-date").value = localDate;
     }
 
-    // This creates a browser-local storage key scoped to the signed-in Patient ID.
-    // It reads the authorized patient ID and does not send it to a server.
-    // The student should see separate journal entries for each patient using this browser.
-    function journalStorageKey(patientId) {
-      return "painpath-journal-" + encodeURIComponent(patientId);
+    // This converts a FHIR QuestionnaireResponse into the journal entry format used by PainPath.
+    // It reads QuestionnaireResponse.item[].linkId and answer[x] values.
+    // The student should see previously saved FHIR assessments displayed in the journal.
+    function questionnaireResponseToEntry(resource) {
+      var values = {};
+      ((resource && resource.item) || []).forEach(function (item) {
+        var answer = item.answer && item.answer[0];
+        if (!answer) return;
+        var value = answer.valueString;
+        if (value === undefined) value = answer.valueInteger;
+        if (value === undefined) value = answer.valueDecimal;
+        if (value !== undefined) values[item.linkId] = value;
+      });
+
+      return {
+        id: resource.id || "",
+        date: values[PAIN_QUESTION_LINKS.date] || "",
+        time: values[PAIN_QUESTION_LINKS.time] || "",
+        severity: Number(values[PAIN_QUESTION_LINKS.severity] || 0),
+        location: values[PAIN_QUESTION_LINKS.location] || "",
+        symptoms: values[PAIN_QUESTION_LINKS.symptoms] || "",
+        triggers: values[PAIN_QUESTION_LINKS.triggers] || "",
+        impact: values[PAIN_QUESTION_LINKS.impact] || "",
+        relief: values[PAIN_QUESTION_LINKS.relief] || "",
+        notes: values[PAIN_QUESTION_LINKS.notes] || "",
+        authored: resource.authored || ""
+      };
     }
 
-    // This loads the current patient's saved pain assessments from localStorage.
-    // It reads the patient-specific storage key and parses the saved JSON entries.
-    // The student should see previous entries and their symptom-pattern summary on this browser.
-    function loadJournal(patientId) {
-      var entries = [];
-      try {
-        entries = JSON.parse(localStorage.getItem(journalStorageKey(patientId)) || "[]");
-        if (!Array.isArray(entries)) entries = [];
-      } catch (error) {
-        entries = [];
-        document.getElementById("save-status").textContent = "Saved journal data could not be read in this browser.";
-      }
-      renderJournal(entries);
+    // This loads the signed-in patient's QuestionnaireResponse resources from the FHIR server.
+    // It searches by subject Patient reference and reads the returned Bundle entries.
+    // The student should see journal entries previously saved to the patient's FHIR record.
+    function loadJournal(client) {
+      var patientId = client.patient.id;
+      var query = "QuestionnaireResponse?subject=" + encodeURIComponent("Patient/" + patientId)
+        + "&_sort=-authored&_count=100";
+
+      document.getElementById("save-status").textContent = "Loading saved assessments from the FHIR server…";
+
+      client.request(query).then(function (bundle) {
+        var resources = ((bundle && bundle.entry) || [])
+          .map(function (entry) { return entry && entry.resource; })
+          .filter(function (resource) {
+            return resource && resource.resourceType === "QuestionnaireResponse";
+          });
+
+        currentEntries = resources.map(questionnaireResponseToEntry);
+        renderJournal(currentEntries);
+        document.getElementById("save-status").textContent = "";
+      }).catch(function (error) {
+        currentEntries = [];
+        renderJournal(currentEntries);
+        document.getElementById("save-status").textContent =
+          "Could not load saved assessments from the FHIR server. " + readableError(error);
+      });
     }
 
-    // This saves one daily assessment in the browser for the currently authorized patient.
-    // It reads the form fields and stores them under the patient's localStorage key, not in FHIR.
-    // The student should see a saved confirmation and the updated journal and pattern summary.
+    // This builds a FHIR R4 QuestionnaireResponse resource from the daily assessment form.
+    // It stores each answer using its linkId and the appropriate FHIR answer value type.
+    // The student should see a structured QuestionnaireResponse ready to be created on the FHIR server.
+    function buildQuestionnaireResponse(entry, patientId) {
+      var items = [
+        { linkId: PAIN_QUESTION_LINKS.date, answer: [{ valueString: entry.date }] },
+        { linkId: PAIN_QUESTION_LINKS.severity, answer: [{ valueInteger: entry.severity }] },
+        { linkId: PAIN_QUESTION_LINKS.symptoms, answer: [{ valueString: entry.symptoms }] }
+      ];
+
+      if (entry.time) items.push({ linkId: PAIN_QUESTION_LINKS.time, answer: [{ valueString: entry.time }] });
+      if (entry.location) items.push({ linkId: PAIN_QUESTION_LINKS.location, answer: [{ valueString: entry.location }] });
+      if (entry.triggers) items.push({ linkId: PAIN_QUESTION_LINKS.triggers, answer: [{ valueString: entry.triggers }] });
+      if (entry.impact) items.push({ linkId: PAIN_QUESTION_LINKS.impact, answer: [{ valueString: entry.impact }] });
+      if (entry.relief) items.push({ linkId: PAIN_QUESTION_LINKS.relief, answer: [{ valueString: entry.relief }] });
+      if (entry.notes) items.push({ linkId: PAIN_QUESTION_LINKS.notes, answer: [{ valueString: entry.notes }] });
+
+      return {
+        resourceType: "QuestionnaireResponse",
+        status: "completed",
+        subject: {
+          reference: "Patient/" + patientId
+        },
+        authored: new Date().toISOString(),
+        item: items
+      };
+    }
+
+    // This saves one daily assessment by creating a QuestionnaireResponse on the FHIR server.
+    // It reads the form fields, builds the FHIR resource, and sends it through the authorized SMART client.
+    // The student should see a saved confirmation and the updated journal after the server accepts the resource.
     function saveAssessment(event) {
       event.preventDefault();
-      if (!currentSummary || !currentSummary.patient || !currentSummary.patient.id) return;
+
+      if (!currentClient || !currentSummary || !currentSummary.patient || !currentSummary.patient.id) {
+        document.getElementById("save-status").textContent = "Your patient record is not ready. Please sign in again.";
+        return;
+      }
+
       var form = document.getElementById("pain-form");
       var formData = new FormData(form);
+
       var entry = {
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2),
         date: String(formData.get("date") || ""),
         time: String(formData.get("time") || ""),
         severity: Number(formData.get("severity")),
@@ -502,31 +588,45 @@
         relief: String(formData.get("relief") || "").trim(),
         notes: String(formData.get("notes") || "").trim()
       };
+
       if (!entry.date || !entry.symptoms || !Number.isInteger(entry.severity) || entry.severity < 0 || entry.severity > 10) {
         document.getElementById("save-status").textContent = "Enter a date, pain level, and symptom description.";
         return;
       }
-      try {
-        var key = journalStorageKey(currentSummary.patient.id);
-        var entries = JSON.parse(localStorage.getItem(key) || "[]");
-        if (!Array.isArray(entries)) entries = [];
-        entries.push(entry);
-        localStorage.setItem(key, JSON.stringify(entries));
+
+      var button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      document.getElementById("save-status").textContent = "Saving assessment to the FHIR server…";
+
+      var response = buildQuestionnaireResponse(entry, currentSummary.patient.id);
+
+      currentClient.create(response).then(function (createdResource) {
+        entry.id = createdResource.id || "";
+        entry.authored = createdResource.authored || response.authored;
+
+        currentEntries.unshift(entry);
+        renderJournal(currentEntries);
+
         form.reset();
         setAssessmentDate();
-        document.getElementById("save-status").textContent = "Assessment saved in this browser.";
-        renderJournal(entries);
+
+        document.getElementById("save-status").textContent =
+          "Assessment saved to the FHIR server as a QuestionnaireResponse.";
+
         currentReport = "";
         document.getElementById("report-output").value = "";
         document.getElementById("download-report").disabled = true;
         document.getElementById("copy-report").disabled = true;
-      } catch (error) {
-        document.getElementById("save-status").textContent = "Could not save this entry in the browser. Check available storage space or browser privacy settings.";
-      }
+      }).catch(function (error) {
+        document.getElementById("save-status").textContent =
+          "Could not save the assessment to the FHIR server. " + readableError(error);
+      }).finally(function () {
+        button.disabled = false;
+      });
     }
 
-    // This summarizes saved pain entries and lists the most recent assessments.
-    // It reads severity, triggers, dates, symptoms, and related notes from localStorage data.
+    // This summarizes FHIR QuestionnaireResponse entries and lists the most recent assessments.
+    // It reads severity, triggers, dates, symptoms, and related notes from the retrieved FHIR data.
     // The student should see counts, average and highest pain levels, recurring trigger notes, and recent entries.
     function renderJournal(entries) {
       var count = entries.length;
@@ -596,16 +696,16 @@
       return isNaN(date.getTime()) ? value : date.toLocaleDateString();
     }
 
-    // This creates a personalized text report from the current patient's saved pain assessments.
-    // It reads the saved dates, severity, symptoms, possible triggers, activity impact, relief, and notes.
+    // This creates a personalized text report from the current patient's FHIR QuestionnaireResponse entries.
+    // It reads the dates, severity, symptoms, possible triggers, activity impact, relief, and notes.
     // The student should see a concise summary that can be reviewed and shared with a healthcare provider.
     function generateReport() {
       if (!currentSummary || !currentSummary.patient) return;
-      var key = journalStorageKey(currentSummary.patient.id);
-      var entries = [];
-      try { entries = JSON.parse(localStorage.getItem(key) || "[]"); } catch (error) { entries = []; }
-      if (!Array.isArray(entries) || !entries.length) {
-        currentReport = "PainPath symptom report\n\nNo daily pain or discomfort assessments have been recorded in this browser yet.";
+
+      var entries = currentEntries.slice();
+
+      if (!entries.length) {
+        currentReport = "PainPath symptom report\n\nNo daily pain or discomfort assessments have been recorded for this patient in the FHIR server.";
       } else {
         var ordered = entries.slice().sort(function (a, b) {
           return (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
@@ -861,8 +961,8 @@
     });
 
     // This signs out of the local SMART app session and returns to the signed-out landing page.
-    // It clears the SMART session cache but intentionally keeps the browser-local symptom journal.
-    // The student should return to the signed-out view; journal entries remain on this browser for that patient.
+    // It clears the SMART session cache; saved pain assessments remain on the FHIR server.
+    // The student should return to the signed-out view without deleting the patient's FHIR journal entries.
     document.getElementById("sign-out").addEventListener("click", function (event) {
       event.preventDefault();
       sessionStorage.clear();
