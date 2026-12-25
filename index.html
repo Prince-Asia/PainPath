@@ -55,19 +55,19 @@
       background: var(--surface);
       box-shadow: 0 2px 8px rgb(18 59 74 / 5%);
     }
-    .identity-grid, .results-grid, .summary-grid {
+    .identity-grid, .summary-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: .85rem;
     }
-    .field, .result, .metric {
+    .field, .metric {
       min-width: 0;
       padding: .85rem;
       border: 1px solid var(--line);
       border-radius: .65rem;
       background: #fff;
     }
-    .field-label, .result-label {
+    .field-label {
       display: block;
       margin-bottom: .2rem;
       color: var(--muted);
@@ -75,8 +75,6 @@
       font-weight: 650;
     }
     .field-value { display: block; overflow-wrap: anywhere; font-weight: 650; }
-    .result-value { display: block; margin-top: .15rem; font-size: 1.2rem; font-weight: 750; overflow-wrap: anywhere; }
-    .result-date { display: block; margin-top: .25rem; color: var(--muted); font-size: .85rem; }
     .status { margin: 1rem 0 0; padding: .8rem .95rem; border-radius: .55rem; background: var(--soft); }
     .error { border-left: 4px solid var(--error); background: #fff2f2; color: var(--error); }
     .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
@@ -112,7 +110,7 @@
     .footer-actions { margin-top: 1.5rem; }
     [hidden] { display: none !important; }
     @media (max-width: 36rem) {
-      .identity-grid, .results-grid, .summary-grid, .form-grid { grid-template-columns: 1fr; }
+      .identity-grid, .summary-grid, .form-grid { grid-template-columns: 1fr; }
       .control.full { grid-column: auto; }
       main { padding-top: 1.1rem; }
     }
@@ -128,7 +126,7 @@
 
   <main>
     <h1>My patient record</h1>
-    <p class="intro">Review selected health results, record daily pain and discomfort, and prepare a report for conversations with your healthcare team.</p>
+    <p class="intro">Record daily pain and discomfort, review symptom patterns, and prepare a report for conversations with your healthcare team.</p>
 
     <section id="signed-out" class="panel" aria-labelledby="signed-out-title">
       <h2 id="signed-out-title">Sign in to view your record</h2>
@@ -148,19 +146,6 @@
           <div class="field"><span class="field-label">Date of birth</span><span class="field-value" id="patient-birth-date">Loading…</span></div>
           <div class="field"><span class="field-label">Age</span><span class="field-value" id="patient-age">Loading…</span></div>
         </div>
-      </section>
-
-      <section class="panel" aria-labelledby="results-heading">
-        <h2 id="results-heading">Recent results</h2>
-        <p id="results-loading" class="status" role="status">Loading your recent results…</p>
-        <div id="results-grid" class="results-grid" hidden>
-          <div class="result"><span class="result-label">Height</span><span class="result-value" id="height-value">Not recorded</span><time class="result-date" id="height-date"></time></div>
-          <div class="result"><span class="result-label">Blood pressure</span><span class="result-value" id="bp-value">Not recorded</span><time class="result-date" id="bp-date"></time></div>
-          <div class="result"><span class="result-label">HDL</span><span class="result-value" id="hdl-value">Not recorded</span><time class="result-date" id="hdl-date"></time></div>
-          <div class="result"><span class="result-label">LDL</span><span class="result-value" id="ldl-value">Not recorded</span><time class="result-date" id="ldl-date"></time></div>
-        </div>
-        <p id="observations-empty" class="status" hidden>The sandbox patient has no matching observations.</p>
-        <p id="observations-error" class="status error" role="alert" hidden></p>
       </section>
 
       <section class="panel" aria-labelledby="journal-heading">
@@ -251,13 +236,13 @@
       </section>
 
       <section class="panel" aria-labelledby="share-heading">
-        <h2 id="share-heading">International Patient Summary (IPS)</h2>
-        <p class="muted">Create an IPS document using the Patient and selected Observation resources retrieved for this record. The SMART Health Link service hosts an encrypted copy so it can be opened by a compatible viewer. Do not share it publicly.</p>
+        <h2 id="share-heading">PainPath Assessment Summary</h2>
+        <p class="muted">Create a FHIR document containing your Patient information and PainPath pain assessments retrieved from the FHIR server. The SMART Health Link service hosts an encrypted copy so it can be opened by a compatible viewer. Review the information and share the link only with an intended recipient.</p>
         <div class="actions">
-          <button id="share" type="button">Create IPS SMART Health Link</button>
+          <button id="share" type="button">Create PainPath Summary SMART Health Link</button>
           <span id="share-status" class="muted" role="status" aria-live="polite"></span>
         </div>
-        <label for="share-link" style="margin-top:.8rem">SMART Health Link viewer URL</label>
+        <label for="share-link" style="margin-top:.8rem">PainPath summary viewer URL</label>
         <textarea id="share-link" hidden readonly></textarea>
         <div id="qr" aria-label="QR code for the SMART Health Link"></div>
       </section>
@@ -273,151 +258,24 @@
     var authParams = new URLSearchParams(location.search);
     var cameBackFromAuth = authParams.has("code") || authParams.has("error") || authParams.has("state");
 
-    // This completes the existing SMART sign-in flow and reads the signed-in Patient.
-    // It reads the Patient resource through client.patient.read(), then retrieves the patient's saved QuestionnaireResponse assessments and selected Observations.
-    // The student should see the patient's identity even while the recent results are loading.
+    // This completes the SMART sign-in flow and reads the signed-in Patient.
+    // It retrieves Patient demographics and the patient's PainPath QuestionnaireResponse assessments.
+    // The student should see the patient record and journal without requesting Observation data.
     FHIR.oauth2.ready()
       .then(function (client) {
         return client.patient.read().then(function (patient) {
           showPatient(patient);
-          // Make the patient context available immediately so the assessment form
-          // can be submitted even while Observation searches are still running.
-          currentSummary = { patient: patient, observations: {} };
+          currentSummary = { patient: patient };
           document.getElementById("signed-out").hidden = true;
           document.getElementById("record").hidden = false;
           setAssessmentDate();
           currentClient = client;
           loadJournal(client, client.patient.id);
-          return loadObservations(client, patient);
         });
       })
       .catch(function (error) {
         if (cameBackFromAuth) showPageError("We could not load your patient record. Please sign in again. " + readableError(error));
       });
-
-    // This requests each approved LOINC Observation code for the authorized patient's ID.
-    // It reads Bundle.entry[].resource from each FHIR search response and keeps Observation resources only.
-    // The student should see the four requested result rows or a clear empty state.
-    function loadObservations(client, patient) {
-      var patientId = client.patient.id;
-      var codes = ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"];
-      return Promise.all(codes.map(function (code) {
-        return searchObservationCode(client, patientId, code);
-      })).then(function (groups) {
-        var observations = {};
-        codes.forEach(function (code, index) { observations[code] = groups[index]; });
-        currentSummary = { patient: patient, observations: observations };
-        renderResults(observations);
-      }).catch(function (error) {
-        document.getElementById("results-loading").hidden = true;
-        document.getElementById("results-grid").hidden = false;
-        document.getElementById("observations-error").textContent =
-          "We could not retrieve recent results. Your patient identity is still available. " + readableError(error);
-        document.getElementById("observations-error").hidden = false;
-        currentSummary = { patient: patient, observations: {} };
-        renderResults({});
-        document.getElementById("observations-empty").hidden = true;
-      });
-    }
-
-    // This searches Observation for one LOINC code and the authorized patient's ID.
-    // It reads only the returned Bundle entries and does not request any other FHIR resource type.
-    // The student should see only observations that match the signed-in patient and requested code.
-    function searchObservationCode(client, patientId, code) {
-      var query = "Observation?patient=" + encodeURIComponent(patientId)
-        + "&code=" + encodeURIComponent("http://loinc.org|" + code) + "&_count=100";
-      return client.request(query).then(function (bundle) {
-        return ((bundle && bundle.entry) || [])
-          .map(function (entry) { return entry && entry.resource; })
-          .filter(function (resource) { return resource && resource.resourceType === "Observation"; });
-      });
-    }
-
-    // This chooses the newest matching observation using effectiveDateTime or issued.
-    // It reads those date fields and treats a missing or invalid date as the oldest.
-    // The student should see the most recent result for each requested code.
-    function newestObservation(items) {
-      if (!items || !items.length) return null;
-      return items.slice().sort(function (a, b) { return observationDate(b) - observationDate(a); })[0];
-    }
-
-    // This reads effectiveDateTime first and issued second to compare observation dates.
-    // It returns a sortable date and safely handles a missing or invalid date.
-    // The student should see the newest available observation selected consistently.
-    function observationDate(resource) {
-      var value = resource && (resource.effectiveDateTime || resource.issued);
-      var date = value ? new Date(value) : new Date(0);
-      return isNaN(date.getTime()) ? new Date(0) : date;
-    }
-
-    // This reads valueQuantity.value and valueQuantity.unit from an Observation.
-    // It displays the number and unit together, or "Not recorded" when a quantity is missing.
-    // The student should see a readable value such as "170 cm".
-    function quantityText(resource) {
-      var quantity = resource && resource.valueQuantity;
-      if (!quantity || quantity.value == null) return "Not recorded";
-      return String(quantity.value) + (quantity.unit ? " " + quantity.unit : "");
-    }
-
-    // This reads systolic and diastolic valueQuantity fields from a blood-pressure panel's component array.
-    // It matches component LOINC codes 8480-6 and 8462-4 and falls back to separate observations.
-    // The student should see systolic/diastolic with the unit, or "Not recorded".
-    function bloodPressureText(panel, systolic, diastolic) {
-      var sys = null, dia = null;
-      if (panel && Array.isArray(panel.component)) {
-        panel.component.forEach(function (component) {
-          ((component.code && component.code.coding) || []).forEach(function (coding) {
-            if (coding.system === "http://loinc.org" && coding.code === "8480-6") sys = component.valueQuantity;
-            if (coding.system === "http://loinc.org" && coding.code === "8462-4") dia = component.valueQuantity;
-          });
-        });
-      }
-      if (!sys && systolic) sys = systolic.valueQuantity;
-      if (!dia && diastolic) dia = diastolic.valueQuantity;
-      if (!sys || sys.value == null || !dia || dia.value == null) return "Not recorded";
-      var unit = sys.unit || dia.unit || "";
-      return String(sys.value) + "/" + String(dia.value) + (unit ? " " + unit : "");
-    }
-
-    // This displays Height, Blood pressure, HDL, and LDL with their dates.
-    // It reads the selected observations, their valueQuantity fields, and effectiveDateTime/issued.
-    // The student should see the four patient-facing result rows and an empty state when no code matches.
-    function renderResults(observations) {
-      var height = newestObservation(observations["8302-2"] || []);
-      var panel = newestObservation(observations["85354-9"] || []);
-      var systolic = newestObservation(observations["8480-6"] || []);
-      var diastolic = newestObservation(observations["8462-4"] || []);
-      var hdl = newestObservation(observations["2085-9"] || []);
-      var ldl = newestObservation(observations["13457-7"] || []);
-      setResult("height", quantityText(height), height);
-      setResult("bp", bloodPressureText(panel, systolic, diastolic), panel || newestObservation([systolic, diastolic].filter(Boolean)));
-      setResult("hdl", quantityText(hdl), hdl);
-      setResult("ldl", quantityText(ldl), ldl);
-      var hasAny = !!(height || panel || systolic || diastolic || hdl || ldl);
-      document.getElementById("results-loading").hidden = true;
-      document.getElementById("results-grid").hidden = false;
-      document.getElementById("observations-empty").hidden = hasAny;
-    }
-
-    // This places one result value and optional date in its visible result row.
-    // It reads the selected Observation's effectiveDateTime or issued field.
-    // The student should see the value or "Not recorded", plus a date when supplied.
-    function setResult(prefix, value, resource) {
-      document.getElementById(prefix + "-value").textContent = value || "Not recorded";
-      var dateNode = document.getElementById(prefix + "-date");
-      var dateValue = resource && (resource.effectiveDateTime || resource.issued);
-      dateNode.textContent = dateValue ? "Result date: " + formatDate(dateValue) : "";
-      if (dateValue) dateNode.setAttribute("datetime", dateValue);
-      else dateNode.removeAttribute("datetime");
-    }
-
-    // This formats an observation date for the patient-facing results list.
-    // It reads the date string from effectiveDateTime or issued.
-    // The student should see a familiar date instead of a raw timestamp when possible.
-    function formatDate(value) {
-      var date = new Date(value);
-      return isNaN(date.getTime()) ? value : date.toLocaleDateString();
-    }
 
     // This safely formats Patient.name as a list and tolerates missing given or family names.
     // It reads the official name when present, then text, given, and family as available.
@@ -445,9 +303,9 @@
       return age >= 0 ? age + " years" : "Age not recorded";
     }
 
-    // This displays the Patient identity fields before the observation searches complete.
+    // This displays the Patient identity fields retrieved through the SMART FHIR client.
     // It reads Patient.name, gender, birthDate, and the calculated age.
-    // The student should still see identity information if an Observation search fails.
+    // The student should see the Patient identity fields from the authorized FHIR record.
     function showPatient(patient) {
       document.getElementById("patient-name").textContent = formatName(patient);
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
@@ -479,6 +337,7 @@
     };
     var currentClient = null;
     var currentEntries = [];
+    var currentQuestionnaireResponses = [];
 
     // This retrieves QuestionnaireResponse resources for the signed-in Patient.
     // It uses the FHIR subject search parameter and follows any next-page links returned by the server.
@@ -501,7 +360,10 @@
           var next = (bundle.link || []).filter(function (link) { return link.relation === "next"; })[0];
           bundle = next ? await client.request(next.url) : null;
         }
-        var entries = resources.map(questionnaireResponseToEntry).filter(Boolean);
+        currentQuestionnaireResponses = resources.filter(function (resource) {
+          return !!questionnaireResponseToEntry(resource);
+        });
+        var entries = currentQuestionnaireResponses.map(questionnaireResponseToEntry).filter(Boolean);
         entries.sort(function (a, b) {
           return (b.date + "T" + (b.time || "00:00")).localeCompare(a.date + "T" + (a.time || "00:00"));
         });
@@ -510,6 +372,7 @@
           ? "Assessments loaded from the FHIR server."
           : "No saved pain assessments were found for this patient.";
       } catch (error) {
+        currentQuestionnaireResponses = [];
         currentEntries = [];
         document.getElementById("entry-count").textContent = "—";
         document.getElementById("average-severity").textContent = "—";
@@ -762,7 +625,7 @@
           "- Do these symptoms or possible triggers suggest a pattern worth evaluating?",
           "- Are any further assessments or changes to the care plan appropriate?",
           "",
-          "This report summarizes patient-entered observations. It does not establish a diagnosis, confirm a trigger, or replace medical advice."
+          "This report summarizes patient-entered pain and discomfort assessments. It does not establish a diagnosis, confirm a trigger, or replace medical advice."
         );
         currentReport = lines.join("\n");
       }
@@ -802,14 +665,14 @@
       }
     }
 
-    // This builds an IPS document Bundle from the Patient and the selected Observation resources already read.
-    // It reads the patient and matching Observation resources held in memory; it does not create FHIR server resources.
-    // The student should see a document Bundle with Patient information and a Results section.
-    function ipsBundle(data) {
+    // This builds a FHIR document Bundle containing the Patient and PainPath assessments.
+    // It uses the Patient and original QuestionnaireResponse resources retrieved from the FHIR server.
+    // The student should see a shareable assessment summary without unrelated Observation resources.
+    function painPathSummaryBundle(data) {
       var patient = cloneResource(data.patient);
       var patientEntry = makeEntry(patient);
-      var observations = collectSelectedObservations(data.observations).map(cloneResource);
-      var observationEntries = observations.map(makeEntry);
+      var assessments = (currentQuestionnaireResponses || []).map(cloneResource);
+      var assessmentEntries = assessments.map(makeEntry);
       var composition = {
         resourceType: "Composition",
         id: makeId(),
@@ -817,15 +680,17 @@
         type: loinc("60591-5", "Patient summary Document"),
         subject: { reference: patientEntry.fullUrl },
         date: new Date().toISOString(),
-        title: "International Patient Summary",
+        title: "PainPath Assessment Summary",
         author: [{ display: "PainPath Patient App" }],
         section: [
-          { title: "Patient information", code: loinc("60591-5", "Patient summary Document"), entry: [{ reference: patientEntry.fullUrl }] },
           {
-            title: "Results",
-            code: loinc("30954-2", "Relevant diagnostic tests/laboratory data"),
-            entry: observationEntries.map(function (item) { return { reference: item.fullUrl }; }),
-            emptyReason: observationEntries.length ? undefined : { text: "No information available" }
+            title: "Patient information",
+            entry: [{ reference: patientEntry.fullUrl }]
+          },
+          {
+            title: "Pain and discomfort assessments",
+            entry: assessmentEntries.map(function (item) { return { reference: item.fullUrl }; }),
+            emptyReason: assessmentEntries.length ? undefined : { text: "No PainPath assessments are available" }
           }
         ]
       };
@@ -833,63 +698,50 @@
         resourceType: "Bundle",
         type: "document",
         timestamp: new Date().toISOString(),
-        entry: [makeEntry(composition), patientEntry].concat(observationEntries)
+        entry: [makeEntry(composition), patientEntry].concat(assessmentEntries)
       };
     }
 
-    // This copies a FHIR resource before including it in the IPS document.
+    // This copies a FHIR resource before including it in the PainPath document.
     // It reads the resource already retrieved and prevents edits to the in-memory original.
     // The student should see the same source data in the generated document.
     function cloneResource(resource) {
       return JSON.parse(JSON.stringify(resource));
     }
 
-    // This creates an internal document reference for a Patient, Composition, or Observation entry.
+    // This creates an internal document reference for a Patient, Composition, or QuestionnaireResponse entry.
     // It reads the resource ID or assigns a local UUID if an ID is missing.
-    // The student should see valid internal references in the IPS document Bundle.
+    // The student should see valid internal references in the PainPath document Bundle.
     function makeEntry(resource) {
       if (!resource.id) resource.id = makeId();
       return { fullUrl: "urn:uuid:" + makeId(), resource: resource };
     }
 
-    // This generates a unique identifier for an IPS document resource that has no ID.
+    // This generates a unique identifier for a FHIR document resource that has no ID.
     // It reads no clinical fields and changes only the locally assembled document object.
     // The student should see every document entry receive an internal identifier.
     function makeId() {
       return (crypto.randomUUID ? crypto.randomUUID() : "painpath-" + Date.now() + "-" + Math.random().toString(16).slice(2));
     }
 
-    // This selects only the requested height, blood pressure, HDL, and LDL observations for the IPS.
-    // It reads the Observation groups used on screen and excludes unrelated observation codes.
-    // The student should see only the requested result types in the IPS document.
-    function collectSelectedObservations(observations) {
-      var selected = [];
-      ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"].forEach(function (code) {
-        (observations[code] || []).forEach(function (resource) {
-          if (selected.indexOf(resource) === -1) selected.push(resource);
-        });
-      });
-      return selected;
-    }
-
-    // This creates the LOINC coding used for IPS document labels.
+    // This creates the LOINC coding used for the FHIR document type.
     // It reads the supplied code and display text and returns a FHIR CodeableConcept.
-    // The student should see coded section labels in the IPS document.
+    // The student should see a coded FHIR document type.
     function loinc(code, display) {
       return { coding: [{ system: "http://loinc.org", code: code, display: display }] };
     }
 
-    // This encrypts the IPS Bundle and requests a SMART Health Link from the demo link service.
-    // It reads the Patient and selected Observation resources already loaded and sends only the encrypted IPS file.
+    // This encrypts the PainPath Assessment Summary and requests a SMART Health Link.
+    // It includes the Patient and retrieved QuestionnaireResponse resources in the encrypted FHIR document.
     // The student should see a SMART Health Link URL and QR code if the external service accepts the request.
     async function createHealthLink(data) {
       var status = document.getElementById("share-status");
       var button = document.getElementById("share");
       button.disabled = true;
       try {
-        status.textContent = "Preparing and encrypting the IPS…";
+        status.textContent = "Preparing and encrypting the PainPath summary…";
         var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-        var bundle = ipsBundle(data);
+        var bundle = painPathSummaryBundle(data);
         var keyBytes = crypto.getRandomValues(new Uint8Array(32));
         var key = base64url(keyBytes);
         var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
@@ -908,15 +760,15 @@
           headers: { "content-type": "application/fhir+json", authorization: "Bearer " + shl.managementToken },
           body: token
         });
-        if (!uploaded.ok) throw new Error("The encrypted IPS could not be uploaded (HTTP " + uploaded.status + ").");
-        var payload = { url: "https://api.vaxx.link/api/shl/" + shl.id, key: key, label: "International Patient Summary" };
+        if (!uploaded.ok) throw new Error("The encrypted PainPath summary could not be uploaded (HTTP " + uploaded.status + ").");
+        var payload = { url: "https://api.vaxx.link/api/shl/" + shl.id, key: key, label: "PainPath Assessment Summary" };
         var shlink = "shlink:/" + base64url(JSON.stringify(payload));
         var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
         var box = document.getElementById("share-link");
         box.hidden = false;
         box.value = viewer;
         drawQr(viewer);
-        status.textContent = "SMART Health Link created. Review the recipient and share securely.";
+        status.textContent = "PainPath summary SMART Health Link created. Review the recipient and share securely.";
       } catch (error) {
         status.textContent = "Could not create the SMART Health Link. " + readableError(error);
       } finally {
@@ -925,7 +777,7 @@
     }
 
     // This creates a QR code from the SMART Health Link viewer URL.
-    // It reads the URL produced after the encrypted IPS has been hosted.
+    // It reads the URL produced after the encrypted PainPath summary has been hosted.
     // The student should see a scannable QR code under the link.
     function drawQr(url) {
       var holder = document.getElementById("qr");
