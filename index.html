@@ -265,7 +265,7 @@
       .then(function (client) {
         return client.patient.read().then(function (patient) {
           showPatient(patient);
-          currentSummary = { patient: patient };
+          currentSummary = { patient: patient, assessments: [] };
           document.getElementById("signed-out").hidden = true;
           document.getElementById("record").hidden = false;
           setAssessmentDate();
@@ -277,9 +277,6 @@
         if (cameBackFromAuth) showPageError("We could not load your patient record. Please sign in again. " + readableError(error));
       });
 
-    // This safely formats Patient.name as a list and tolerates missing given or family names.
-    // It reads the official name when present, then text, given, and family as available.
-    // The student should see a readable name or "Name not recorded".
     function formatName(patient) {
       var names = Array.isArray(patient && patient.name) ? patient.name : [];
       var name = names.filter(function (item) { return item && item.use === "official"; })[0]
@@ -290,9 +287,6 @@
       return (given + " " + (name.family || "")).trim() || "Name not recorded";
     }
 
-    // This calculates age from Patient.birthDate and accounts for whether the birthday has passed.
-    // It reads Patient.birthDate and returns a plain-language age.
-    // The student should see an age in years or "Age not recorded".
     function formatAge(birthDate) {
       if (!birthDate) return "Age not recorded";
       var parts = birthDate.split("-");
@@ -303,9 +297,6 @@
       return age >= 0 ? age + " years" : "Age not recorded";
     }
 
-    // This displays the Patient identity fields retrieved through the SMART FHIR client.
-    // It reads Patient.name, gender, birthDate, and the calculated age.
-    // The student should see the Patient identity fields from the authorized FHIR record.
     function showPatient(patient) {
       document.getElementById("patient-name").textContent = formatName(patient);
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
@@ -313,17 +304,12 @@
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
     }
 
-    // This sets today's date in the daily assessment form.
-    // It reads the browser's local calendar date and formats it for the date input.
-    // The student should see today's date prefilled when the journal opens.
     function setAssessmentDate() {
       var now = new Date();
       var localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       document.getElementById("assessment-date").value = localDate;
     }
 
-    // These linkIds identify the answers stored in each PainPath QuestionnaireResponse.
-    // Each completed assessment is stored on the FHIR server and linked to the authorized Patient.
     var PAIN_QUESTION_LINKS = {
       date: "assessment-date",
       time: "assessment-time",
@@ -335,88 +321,125 @@
       relief: "relief",
       notes: "additional-notes"
     };
+
     var currentClient = null;
     var currentEntries = [];
     var currentQuestionnaireResponses = [];
 
-    // This retrieves QuestionnaireResponse resources for the signed-in Patient.
-    // It uses the FHIR subject search parameter and follows any next-page links returned by the server.
-    // The student should see only assessments linked to the authorized Patient.
+    // Retrieves the signed-in Patient's PainPath assessments from FHIR.
     async function loadJournal(client, patientId) {
       var emptyNode = document.getElementById("journal-empty");
       emptyNode.textContent = "Loading assessments from the FHIR server…";
       emptyNode.hidden = false;
       document.getElementById("save-status").textContent = "";
+
       try {
-        var query = "QuestionnaireResponse?subject=" + encodeURIComponent("Patient/" + patientId) + "&_sort=-authored&_count=100";
+        var query = "QuestionnaireResponse?subject="
+          + encodeURIComponent("Patient/" + patientId)
+          + "&_sort=-authored&_count=100";
+
         var bundle = await client.request(query);
         var resources = [];
+
         while (bundle) {
           (bundle.entry || []).forEach(function (entry) {
-            if (entry && entry.resource && entry.resource.resourceType === "QuestionnaireResponse") {
+            if (entry && entry.resource &&
+                entry.resource.resourceType === "QuestionnaireResponse") {
               resources.push(entry.resource);
             }
           });
-          var next = (bundle.link || []).filter(function (link) { return link.relation === "next"; })[0];
+
+          var next = (bundle.link || []).filter(function (link) {
+            return link.relation === "next";
+          })[0];
+
           bundle = next ? await client.request(next.url) : null;
         }
+
         currentQuestionnaireResponses = resources.filter(function (resource) {
           return !!questionnaireResponseToEntry(resource);
         });
-        var entries = currentQuestionnaireResponses.map(questionnaireResponseToEntry).filter(Boolean);
+
+        var entries = currentQuestionnaireResponses
+          .map(questionnaireResponseToEntry)
+          .filter(Boolean);
+
         entries.sort(function (a, b) {
-          return (b.date + "T" + (b.time || "00:00")).localeCompare(a.date + "T" + (a.time || "00:00"));
+          return (b.date + "T" + (b.time || "00:00"))
+            .localeCompare(a.date + "T" + (a.time || "00:00"));
         });
+
+        // Keep the latest retrieved FHIR assessments with the Patient data
+        // so the sharing function receives the correct resources.
+        if (currentSummary) {
+          currentSummary.assessments = currentQuestionnaireResponses.slice();
+        }
+
         renderJournal(entries);
+
         document.getElementById("save-status").textContent = entries.length
           ? "Assessments loaded from the FHIR server."
           : "No saved pain assessments were found for this patient.";
+
       } catch (error) {
         currentQuestionnaireResponses = [];
         currentEntries = [];
+
+        if (currentSummary) {
+          currentSummary.assessments = [];
+        }
+
         document.getElementById("entry-count").textContent = "—";
         document.getElementById("average-severity").textContent = "—";
         document.getElementById("highest-severity").textContent = "—";
         document.getElementById("common-trigger").textContent = "—";
         document.getElementById("journal-entries").textContent = "";
-        emptyNode.textContent = "Saved assessments could not be retrieved from the FHIR server. " + readableError(error);
+
+        emptyNode.textContent =
+          "Saved assessments could not be retrieved from the FHIR server. "
+          + readableError(error);
+
         emptyNode.hidden = false;
-        document.getElementById("save-status").textContent = "FHIR assessment retrieval failed.";
+        document.getElementById("save-status").textContent =
+          "FHIR assessment retrieval failed.";
       }
     }
 
-    // This converts a FHIR QuestionnaireResponse into the display model used by PainPath.
-    // It reads answer[x] values by their stable linkId and does not use browser storage.
     function questionnaireResponseToEntry(resource) {
       if (!resource || resource.resourceType !== "QuestionnaireResponse") return null;
+
       var answers = {};
       (resource.item || []).forEach(function (item) {
         if (item && item.linkId && item.answer && item.answer.length) {
           answers[item.linkId] = item.answer[0];
         }
       });
+
       function value(linkId, key) {
         var answer = answers[linkId];
         if (!answer) return "";
         var raw = answer[key];
         return raw == null ? "" : String(raw);
       }
-      // Ignore other QuestionnaireResponse resources belonging to this patient.
-      // A PainPath assessment must contain its own severity and symptom linkIds.
+
       var severityAnswer = answers[PAIN_QUESTION_LINKS.severity];
       var symptomsAnswer = answers[PAIN_QUESTION_LINKS.symptoms];
-      if (!severityAnswer || severityAnswer.valueInteger == null || !symptomsAnswer || symptomsAnswer.valueString == null) {
+
+      if (!severityAnswer || severityAnswer.valueInteger == null ||
+          !symptomsAnswer || symptomsAnswer.valueString == null) {
         return null;
       }
+
       var severity = Number(severityAnswer.valueInteger);
       var date = value(PAIN_QUESTION_LINKS.date, "valueDate");
       if (!date && resource.authored) date = resource.authored.slice(0, 10);
       if (!Number.isInteger(severity) || severity < 0 || severity > 10) return null;
+
       return {
         id: resource.id || resource.identifier && resource.identifier.value || "",
         date: date,
         time: value(PAIN_QUESTION_LINKS.time, "valueTime"),
-        severity: Number.isInteger(severity) ? severity : 0,
+        severity: severity,
         location: value(PAIN_QUESTION_LINKS.location, "valueString"),
         symptoms: value(PAIN_QUESTION_LINKS.symptoms, "valueString"),
         triggers: value(PAIN_QUESTION_LINKS.triggers, "valueString"),
@@ -427,17 +450,19 @@
       };
     }
 
-    // This creates a completed FHIR QuestionnaireResponse from the submitted assessment form.
-    // It links the resource to the current Patient and sends it through the authorized SMART client.
-    // The student should see a confirmation only after the FHIR server accepts the create request.
     async function saveAssessment(event) {
       event.preventDefault();
-      if (!currentClient || !currentSummary || !currentSummary.patient || !currentSummary.patient.id) {
-        document.getElementById("save-status").textContent = "Sign in to a FHIR patient record before saving an assessment.";
+
+      if (!currentClient || !currentSummary ||
+          !currentSummary.patient || !currentSummary.patient.id) {
+        document.getElementById("save-status").textContent =
+          "Sign in to a FHIR patient record before saving an assessment.";
         return;
       }
+
       var form = document.getElementById("pain-form");
       if (!form.reportValidity()) return;
+
       var formData = new FormData(form);
       var entry = {
         date: String(formData.get("date") || ""),
@@ -450,12 +475,17 @@
         relief: String(formData.get("relief") || "").trim(),
         notes: String(formData.get("notes") || "").trim()
       };
-      if (!entry.date || !entry.symptoms || !Number.isInteger(entry.severity) || entry.severity < 0 || entry.severity > 10) {
-        document.getElementById("save-status").textContent = "Enter a date, pain level, and symptom description.";
+
+      if (!entry.date || !entry.symptoms ||
+          !Number.isInteger(entry.severity) ||
+          entry.severity < 0 || entry.severity > 10) {
+        document.getElementById("save-status").textContent =
+          "Enter a date, pain level, and symptom description.";
         return;
       }
 
       var patientId = currentClient.patient.id;
+
       var response = {
         resourceType: "QuestionnaireResponse",
         status: "completed",
@@ -468,6 +498,7 @@
           { linkId: PAIN_QUESTION_LINKS.symptoms, text: "Pain or discomfort description", answer: [{ valueString: entry.symptoms }] }
         ]
       };
+
       if (entry.time) response.item.push({ linkId: PAIN_QUESTION_LINKS.time, text: "Assessment time", answer: [{ valueTime: entry.time }] });
       if (entry.location) response.item.push({ linkId: PAIN_QUESTION_LINKS.location, text: "Pain location", answer: [{ valueString: entry.location }] });
       if (entry.triggers) response.item.push({ linkId: PAIN_QUESTION_LINKS.triggers, text: "Possible triggers or contributing factors", answer: [{ valueString: entry.triggers }] });
@@ -477,7 +508,9 @@
 
       var submitButton = form.querySelector('button[type="submit"]');
       submitButton.disabled = true;
-      document.getElementById("save-status").textContent = "Saving assessment to the FHIR server…";
+      document.getElementById("save-status").textContent =
+        "Saving assessment to the FHIR server…";
+
       try {
         var created = await currentClient.create(response);
         form.reset();
@@ -486,50 +519,77 @@
         document.getElementById("report-output").value = "";
         document.getElementById("download-report").disabled = true;
         document.getElementById("copy-report").disabled = true;
+
         await loadJournal(currentClient, patientId);
-        document.getElementById("save-status").textContent = "Assessment saved to the FHIR server."
+
+        document.getElementById("save-status").textContent =
+          "Assessment saved to the FHIR server."
           + (created && created.id ? " Resource ID: " + created.id : "");
+
       } catch (error) {
         document.getElementById("save-status").textContent =
-          "The FHIR server did not accept the assessment. Check authorization permissions and server support. " + readableError(error);
+          "The FHIR server did not accept the assessment. Check authorization permissions and server support. "
+          + readableError(error);
       } finally {
         submitButton.disabled = false;
       }
     }
 
-    // This summarizes saved pain entries and lists the most recent assessments.
-    // It reads severity, triggers, dates, symptoms, and related notes from FHIR-retrieved assessment data.
-    // The student should see counts, average and highest pain levels, recurring trigger notes, and recent entries.
     function renderJournal(entries) {
       currentEntries = entries.slice();
       var count = entries.length;
-      var average = count ? entries.reduce(function (sum, item) { return sum + Number(item.severity || 0); }, 0) / count : null;
-      var highest = count ? Math.max.apply(null, entries.map(function (item) { return Number(item.severity || 0); })) : null;
+
+      var average = count
+        ? entries.reduce(function (sum, item) {
+            return sum + Number(item.severity || 0);
+          }, 0) / count
+        : null;
+
+      var highest = count
+        ? Math.max.apply(null, entries.map(function (item) {
+            return Number(item.severity || 0);
+          }))
+        : null;
+
       var triggerCounts = {};
+
       entries.forEach(function (item) {
         splitTags(item.triggers).forEach(function (trigger) {
           var key = trigger.toLowerCase();
-          if (!triggerCounts[key]) triggerCounts[key] = { label: trigger, count: 0 };
+          if (!triggerCounts[key]) {
+            triggerCounts[key] = { label: trigger, count: 0 };
+          }
           triggerCounts[key].count++;
         });
       });
+
       var common = Object.keys(triggerCounts).sort(function (a, b) {
         return triggerCounts[b].count - triggerCounts[a].count;
       })[0];
+
       document.getElementById("entry-count").textContent = String(count);
-      document.getElementById("average-severity").textContent = average == null ? "—" : average.toFixed(1) + " / 10";
-      document.getElementById("highest-severity").textContent = highest == null ? "—" : highest + " / 10";
-      document.getElementById("common-trigger").textContent = common ? triggerCounts[common].label + " (" + triggerCounts[common].count + ")" : "Not noted";
+      document.getElementById("average-severity").textContent =
+        average == null ? "—" : average.toFixed(1) + " / 10";
+      document.getElementById("highest-severity").textContent =
+        highest == null ? "—" : highest + " / 10";
+      document.getElementById("common-trigger").textContent =
+        common ? triggerCounts[common].label + " (" + triggerCounts[common].count + ")" : "Not noted";
+
       var list = document.getElementById("journal-entries");
       list.textContent = "";
       document.getElementById("journal-empty").hidden = count > 0;
+
       entries.slice().sort(function (a, b) {
-        return (b.date + "T" + (b.time || "00:00")).localeCompare(a.date + "T" + (a.time || "00:00"));
+        return (b.date + "T" + (b.time || "00:00"))
+          .localeCompare(a.date + "T" + (a.time || "00:00"));
       }).slice(0, 10).forEach(function (item) {
         var card = document.createElement("article");
         card.className = "entry-card";
+
         var heading = document.createElement("h3");
-        heading.textContent = formatJournalDate(item.date) + (item.time ? " · " + item.time : "");
+        heading.textContent =
+          formatJournalDate(item.date) + (item.time ? " · " + item.time : "");
+
         card.appendChild(heading);
         addEntryLine(card, "Pain level: " + item.severity + "/10");
         if (item.location) addEntryLine(card, "Location: " + item.location);
@@ -538,29 +598,24 @@
         if (item.impact) addEntryLine(card, "Effect on activities: " + item.impact);
         if (item.relief) addEntryLine(card, "What helped: " + item.relief);
         if (item.notes) addEntryLine(card, "Notes: " + item.notes);
+
         list.appendChild(card);
       });
     }
 
-    // This adds a text-only line to a journal entry card.
-    // It reads the supplied label and value and assigns them as text, not HTML.
-    // The student should see patient-entered information safely displayed without interpreting it as markup.
     function addEntryLine(parent, text) {
       var line = document.createElement("p");
       line.textContent = text;
       parent.appendChild(line);
     }
 
-    // This splits comma- or semicolon-separated trigger notes into comparable labels.
-    // It reads the patient's trigger text and returns trimmed non-empty terms.
-    // The student should see repeated trigger terms counted consistently in the pattern summary.
     function splitTags(value) {
-      return String(value || "").split(/[,;]/).map(function (item) { return item.trim(); }).filter(Boolean);
+      return String(value || "")
+        .split(/[,;]/)
+        .map(function (item) { return item.trim(); })
+        .filter(Boolean);
     }
 
-    // This formats the assessment date for display in the journal and report.
-    // It reads a YYYY-MM-DD date string and formats it using the browser locale.
-    // The student should see a readable date for each assessment.
     function formatJournalDate(value) {
       if (!value) return "Date not recorded";
       var parts = value.split("-");
@@ -569,29 +624,41 @@
       return isNaN(date.getTime()) ? value : date.toLocaleDateString();
     }
 
-    // This creates a personalized text report from the current patient's saved pain assessments.
-    // It reads the current in-memory list populated from FHIR QuestionnaireResponse resources.
-    // The student should see a concise summary that can be reviewed and shared with a healthcare provider.
     function generateReport() {
       if (!currentSummary || !currentSummary.patient) return;
+
       var entries = currentEntries.slice();
+
       if (!entries.length) {
-        currentReport = "PainPath symptom report\n\nNo PainPath assessments were retrieved from the FHIR server for this patient.";
+        currentReport =
+          "PainPath symptom report\n\nNo PainPath assessments were retrieved from the FHIR server for this patient.";
       } else {
         var ordered = entries.slice().sort(function (a, b) {
           return (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
         });
-        var avg = ordered.reduce(function (sum, item) { return sum + Number(item.severity || 0); }, 0) / ordered.length;
+
+        var avg = ordered.reduce(function (sum, item) {
+          return sum + Number(item.severity || 0);
+        }, 0) / ordered.length;
+
         var triggers = {};
+
         ordered.forEach(function (item) {
           splitTags(item.triggers).forEach(function (tag) {
             var normalized = tag.toLowerCase();
-            if (!triggers[normalized]) triggers[normalized] = { label: tag, count: 0 };
+            if (!triggers[normalized]) {
+              triggers[normalized] = { label: tag, count: 0 };
+            }
             triggers[normalized].count++;
           });
         });
-        var repeated = Object.keys(triggers).sort(function (a, b) { return triggers[b].count - triggers[a].count; });
+
+        var repeated = Object.keys(triggers).sort(function (a, b) {
+          return triggers[b].count - triggers[a].count;
+        });
+
         var patient = currentSummary.patient;
+
         var lines = [
           "PainPath — Patient Pain and Discomfort Report",
           "Patient: " + formatName(patient),
@@ -599,14 +666,23 @@
           "Assessment period: " + formatJournalDate(ordered[0].date) + " to " + formatJournalDate(ordered[ordered.length - 1].date),
           "Number of assessments: " + ordered.length,
           "Average pain/discomfort level: " + avg.toFixed(1) + " out of 10",
-          "Highest recorded level: " + Math.max.apply(null, ordered.map(function (item) { return Number(item.severity || 0); })) + " out of 10",
+          "Highest recorded level: " + Math.max.apply(null, ordered.map(function (item) {
+            return Number(item.severity || 0);
+          })) + " out of 10",
           "",
           "Frequently noted possible triggers:"
         ];
+
         if (repeated.length) {
-          repeated.forEach(function (tag) { lines.push("- " + triggers[tag].label + " (noted " + triggers[tag].count + " time(s))"); });
-        } else lines.push("- No possible triggers were entered.");
+          repeated.forEach(function (tag) {
+            lines.push("- " + triggers[tag].label + " (noted " + triggers[tag].count + " time(s))");
+          });
+        } else {
+          lines.push("- No possible triggers were entered.");
+        }
+
         lines.push("", "Assessment details:");
+
         ordered.forEach(function (item) {
           lines.push(
             "- " + formatJournalDate(item.date) + (item.time ? " at " + item.time : "")
@@ -619,6 +695,7 @@
             + (item.notes ? "\n  Notes: " + item.notes : "")
           );
         });
+
         lines.push(
           "",
           "Questions or topics to discuss with the healthcare provider:",
@@ -627,52 +704,106 @@
           "",
           "This report summarizes patient-entered pain and discomfort assessments. It does not establish a diagnosis, confirm a trigger, or replace medical advice."
         );
+
         currentReport = lines.join("\n");
       }
+
       document.getElementById("report-output").value = currentReport;
       document.getElementById("download-report").disabled = false;
       document.getElementById("copy-report").disabled = false;
-      document.getElementById("report-status").textContent = "Report generated. Review it for accuracy before sharing.";
+      document.getElementById("report-status").textContent =
+        "Report generated. Review it for accuracy before sharing.";
     }
 
-    // This downloads the generated patient symptom report as a plain text file.
-    // It reads the report text created by generateReport() and downloads a text file.
-    // The student should receive a report file that can be reviewed before sharing.
     function downloadReport() {
       if (!currentReport) return;
+
       var blob = new Blob([currentReport], { type: "text/plain;charset=utf-8" });
       var url = URL.createObjectURL(blob);
       var link = document.createElement("a");
+
       link.href = url;
       link.download = "painpath-symptom-report.txt";
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+
       document.getElementById("report-status").textContent = "Report downloaded.";
     }
 
-    // This copies the generated report to the clipboard when the browser allows it.
-    // It reads the report preview text and writes it to the user's clipboard after a button click.
-    // The student should see a confirmation or a message to select and copy the report manually.
     async function copyReport() {
       if (!currentReport) return;
+
       try {
         await navigator.clipboard.writeText(currentReport);
-        document.getElementById("report-status").textContent = "Report copied to clipboard.";
+        document.getElementById("report-status").textContent =
+          "Report copied to clipboard.";
       } catch (error) {
-        document.getElementById("report-status").textContent = "Copy is unavailable here. Select the report text and copy it manually.";
+        document.getElementById("report-status").textContent =
+          "Copy is unavailable here. Select the report text and copy it manually.";
       }
     }
 
-    // This builds a FHIR document Bundle containing the Patient and PainPath assessments.
-    // It uses the Patient and original QuestionnaireResponse resources retrieved from the FHIR server.
-    // The student should see a shareable assessment summary without unrelated Observation resources.
+    // Escapes patient-entered text before placing it inside the FHIR narrative.
+    // This prevents characters such as < and > from being interpreted as HTML.
+    function escapeHtml(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Creates a FHIR document Bundle containing the Patient and PainPath assessments.
+    // Includes the original QuestionnaireResponse resources and a readable narrative
+    // so a compatible viewer can display assessment details.
     function painPathSummaryBundle(data) {
       var patient = cloneResource(data.patient);
       var patientEntry = makeEntry(patient);
-      var assessments = (currentQuestionnaireResponses || []).map(cloneResource);
+
+      // Use the assessments supplied to this function.
+      // This avoids depending on a separate global variable.
+      var assessments = (data.assessments || []).map(cloneResource);
       var assessmentEntries = assessments.map(makeEntry);
+
+      // Convert the original FHIR resources into readable assessment details.
+      var readableAssessments = assessments
+        .map(questionnaireResponseToEntry)
+        .filter(Boolean);
+
+      var assessmentHtml = "";
+
+      if (readableAssessments.length) {
+        assessmentHtml = readableAssessments.map(function (item) {
+          return (
+            "<div>" +
+              "<h4>Assessment: " + escapeHtml(formatJournalDate(item.date)) + "</h4>" +
+              "<p><strong>Time:</strong> " +
+                escapeHtml(item.time || "Not recorded") + "</p>" +
+              "<p><strong>Pain or discomfort level:</strong> " +
+                escapeHtml(item.severity) + "/10</p>" +
+              "<p><strong>Location:</strong> " +
+                escapeHtml(item.location || "Not recorded") + "</p>" +
+              "<p><strong>Symptoms:</strong> " +
+                escapeHtml(item.symptoms || "Not recorded") + "</p>" +
+              "<p><strong>Possible triggers:</strong> " +
+                escapeHtml(item.triggers || "Not recorded") + "</p>" +
+              "<p><strong>Effect on daily activities:</strong> " +
+                escapeHtml(item.impact || "Not recorded") + "</p>" +
+              "<p><strong>What seemed to help:</strong> " +
+                escapeHtml(item.relief || "Not recorded") + "</p>" +
+              "<p><strong>Additional notes:</strong> " +
+                escapeHtml(item.notes || "Not recorded") + "</p>" +
+            "</div>"
+          );
+        }).join("");
+      } else {
+        assessmentHtml =
+          "<p>No PainPath pain or discomfort assessments are available.</p>";
+      }
+
       var composition = {
         resourceType: "Composition",
         id: makeId(),
@@ -689,123 +820,188 @@
           },
           {
             title: "Pain and discomfort assessments",
-            entry: assessmentEntries.map(function (item) { return { reference: item.fullUrl }; }),
-            emptyReason: assessmentEntries.length ? undefined : { text: "No PainPath assessments are available" }
+            entry: assessmentEntries.map(function (item) {
+              return { reference: item.fullUrl };
+            }),
+            text: {
+              status: "generated",
+              div:
+                '<div xmlns="http://www.w3.org/1999/xhtml">' +
+                  "<h3>Pain and discomfort assessments</h3>" +
+                  assessmentHtml +
+                "</div>"
+            },
+            emptyReason: assessmentEntries.length
+              ? undefined
+              : { text: "No PainPath assessments are available" }
           }
         ]
       };
+
+      var compositionEntry = makeEntry(composition);
+
       return {
         resourceType: "Bundle",
         type: "document",
         timestamp: new Date().toISOString(),
-        entry: [makeEntry(composition), patientEntry].concat(assessmentEntries)
+        entry: [
+          compositionEntry,
+          patientEntry
+        ].concat(assessmentEntries)
       };
     }
 
-    // This copies a FHIR resource before including it in the PainPath document.
-    // It reads the resource already retrieved and prevents edits to the in-memory original.
-    // The student should see the same source data in the generated document.
     function cloneResource(resource) {
       return JSON.parse(JSON.stringify(resource));
     }
 
-    // This creates an internal document reference for a Patient, Composition, or QuestionnaireResponse entry.
-    // It reads the resource ID or assigns a local UUID if an ID is missing.
-    // The student should see valid internal references in the PainPath document Bundle.
     function makeEntry(resource) {
       if (!resource.id) resource.id = makeId();
-      return { fullUrl: "urn:uuid:" + makeId(), resource: resource };
+      return {
+        fullUrl: "urn:uuid:" + makeId(),
+        resource: resource
+      };
     }
 
-    // This generates a unique identifier for a FHIR document resource that has no ID.
-    // It reads no clinical fields and changes only the locally assembled document object.
-    // The student should see every document entry receive an internal identifier.
     function makeId() {
-      return (crypto.randomUUID ? crypto.randomUUID() : "painpath-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+      return (crypto.randomUUID
+        ? crypto.randomUUID()
+        : "painpath-" + Date.now() + "-" + Math.random().toString(16).slice(2));
     }
 
-    // This creates the LOINC coding used for the FHIR document type.
-    // It reads the supplied code and display text and returns a FHIR CodeableConcept.
-    // The student should see a coded FHIR document type.
     function loinc(code, display) {
-      return { coding: [{ system: "http://loinc.org", code: code, display: display }] };
+      return {
+        coding: [{
+          system: "http://loinc.org",
+          code: code,
+          display: display
+        }]
+      };
     }
 
-    // This encrypts the PainPath Assessment Summary and requests a SMART Health Link.
-    // It includes the Patient and retrieved QuestionnaireResponse resources in the encrypted FHIR document.
-    // The student should see a SMART Health Link URL and QR code if the external service accepts the request.
+    // Encrypts the PainPath Assessment Summary and requests a SMART Health Link.
     async function createHealthLink(data) {
       var status = document.getElementById("share-status");
       var button = document.getElementById("share");
+
       button.disabled = true;
+
       try {
         status.textContent = "Preparing and encrypting the PainPath summary…";
+
         var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
         var bundle = painPathSummaryBundle(data);
         var keyBytes = crypto.getRandomValues(new Uint8Array(32));
         var key = base64url(keyBytes);
-        var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
-          .setProtectedHeader({ alg: "dir", enc: "A256GCM", cty: "application/fhir+json" })
+
+        var token = await new jose.CompactEncrypt(
+          new TextEncoder().encode(JSON.stringify(bundle))
+        )
+          .setProtectedHeader({
+            alg: "dir",
+            enc: "A256GCM",
+            cty: "application/fhir+json"
+          })
           .encrypt(keyBytes);
+
         status.textContent = "Creating the secure link…";
+
         var created = await fetch("https://api.vaxx.link/api/shl", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "{}"
         });
-        if (!created.ok) throw new Error("The health-link service could not create a link (HTTP " + created.status + ").");
+
+        if (!created.ok) {
+          throw new Error(
+            "The health-link service could not create a link (HTTP "
+            + created.status + ")."
+          );
+        }
+
         var shl = await created.json();
-        var uploaded = await fetch("https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file", {
-          method: "POST",
-          headers: { "content-type": "application/fhir+json", authorization: "Bearer " + shl.managementToken },
-          body: token
-        });
-        if (!uploaded.ok) throw new Error("The encrypted PainPath summary could not be uploaded (HTTP " + uploaded.status + ").");
-        var payload = { url: "https://api.vaxx.link/api/shl/" + shl.id, key: key, label: "PainPath Assessment Summary" };
+
+        var uploaded = await fetch(
+          "https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file",
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/fhir+json",
+              authorization: "Bearer " + shl.managementToken
+            },
+            body: token
+          }
+        );
+
+        if (!uploaded.ok) {
+          throw new Error(
+            "The encrypted PainPath summary could not be uploaded (HTTP "
+            + uploaded.status + ")."
+          );
+        }
+
+        var payload = {
+          url: "https://api.vaxx.link/api/shl/" + shl.id,
+          key: key,
+          label: "PainPath Assessment Summary"
+        };
+
         var shlink = "shlink:/" + base64url(JSON.stringify(payload));
         var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
+
         var box = document.getElementById("share-link");
         box.hidden = false;
         box.value = viewer;
+
         drawQr(viewer);
-        status.textContent = "PainPath summary SMART Health Link created. Review the recipient and share securely.";
+
+        status.textContent =
+          "PainPath summary SMART Health Link created. Review the recipient and share securely.";
+
       } catch (error) {
-        status.textContent = "Could not create the SMART Health Link. " + readableError(error);
+        status.textContent =
+          "Could not create the SMART Health Link. " + readableError(error);
       } finally {
         button.disabled = false;
       }
     }
 
-    // This creates a QR code from the SMART Health Link viewer URL.
-    // It reads the URL produced after the encrypted PainPath summary has been hosted.
-    // The student should see a scannable QR code under the link.
     function drawQr(url) {
       var holder = document.getElementById("qr");
       holder.textContent = "";
       holder.style.display = "block";
-      new QRCode(holder, { text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.L });
+
+      new QRCode(holder, {
+        text: url,
+        width: 220,
+        height: 220,
+        correctLevel: QRCode.CorrectLevel.L
+      });
     }
 
-    // This converts encryption bytes or a text payload to URL-safe Base64.
-    // It reads the supplied bytes or text and removes padding and URL-unsafe characters.
-    // The student should see a compact value suitable for a SMART Health Link.
     function base64url(value) {
-      var bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+      var bytes = typeof value === "string"
+        ? new TextEncoder().encode(value)
+        : value;
+
       var binary = "";
-      bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
-      return btoa(binary).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+
+      bytes.forEach(function (byte) {
+        binary += String.fromCharCode(byte);
+      });
+
+      return btoa(binary)
+        .replace(/=+$/g, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_");
     }
 
-    // This turns a technical error into a short message for the patient-facing page.
-    // It reads the available error message and uses a general fallback when none exists.
-    // The student should see readable text instead of a blank page.
     function readableError(error) {
-      return error && error.message ? error.message : "Please try again or contact the app administrator.";
+      return error && error.message
+        ? error.message
+        : "Please try again or contact the app administrator.";
     }
 
-    // This displays a patient sign-in or Patient-read error as visible page text.
-    // It reads the SMART client error and places a plain-language explanation on screen.
-    // The student should see why the patient record could not be loaded.
     function showPageError(message) {
       var node = document.getElementById("page-error");
       node.textContent = message;
@@ -816,13 +1012,17 @@
     document.getElementById("generate-report").addEventListener("click", generateReport);
     document.getElementById("download-report").addEventListener("click", downloadReport);
     document.getElementById("copy-report").addEventListener("click", copyReport);
+
     document.getElementById("share").addEventListener("click", function () {
-      if (currentSummary) createHealthLink(currentSummary);
+      if (currentSummary) {
+        // Pass both the Patient and the latest FHIR assessments to the sharing function.
+        currentSummary.assessments = currentQuestionnaireResponses.slice();
+        createHealthLink(currentSummary);
+      }
     });
 
-    // This signs out of the local SMART app session and returns to the signed-out landing page.
-    // It clears the browser session cache and returns to the signed-out landing page.
-    // Pain assessments remain on the FHIR server and are not stored in browser storage.
+    // Signs out of the local SMART app session and returns to the signed-out landing page.
+    // Pain assessments remain on the FHIR server.
     document.getElementById("sign-out").addEventListener("click", function (event) {
       event.preventDefault();
       sessionStorage.clear();
