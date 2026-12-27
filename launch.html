@@ -32,11 +32,25 @@
     var selectedIss = incomingIss || sandboxIss;
 
     // This is a public client. Do not place a client secret in browser code.
-    // QuestionnaireResponse.read retrieves prior pain assessments.
-    // QuestionnaireResponse.write allows PainPath to save new pain assessments.
+    //
+    // Patient.read:
+    // Allows PainPath to retrieve the patient's demographic information.
+    //
+    // QuestionnaireResponse.read:
+    // Allows PainPath to retrieve previously saved pain assessments.
+    //
+    // QuestionnaireResponse.write:
+    // Allows PainPath to save new pain assessments.
+    //
+    // DocumentReference.read:
+    // Allows PainPath to retrieve previously saved provider reports.
+    //
+    // DocumentReference.write:
+    // Allows PainPath to save provider reports to the patient's FHIR record.
+
     FHIR.oauth2.authorize({
       clientId: "my_web_app",
-      scope: "launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write",
+      scope: "launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write",
       redirectUri: "index.html",
       iss: selectedIss
     }).catch(function (error) {
