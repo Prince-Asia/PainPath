@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123b4a">
+  <meta name="theme-color" content="#754536">
   <title>My Patient Record | PainPath</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       color-scheme: light;
-      --ink: #18313b;
-      --muted: #52666e;
-      --line: #d7e1e4;
-      --surface: #fff;
-      --page: #f3f7f8;
-      --accent: #14566a;
-      --accent-dark: #0d4051;
-      --soft: #eaf2f4;
-      --error: #8a2525;
-      --focus: #f0b429;
+      --ink: #3d302b;
+      --muted: #76665d;
+      --line: #e8d8ca;
+      --surface: #fffdf9;
+      --page: #fbf4eb;
+      --accent: #a6533d;
+      --accent-dark: #82402f;
+      --soft: #f5e8dc;
+      --error: #922f2f;
+      --focus: #d58a36;
     }
     * { box-sizing: border-box; }
     body {
@@ -37,10 +37,10 @@
       outline: 3px solid var(--focus);
       outline-offset: 3px;
     }
-    .site-header { background: #123b4a; color: #fff; padding: 1rem; }
+    .site-header { background: #754536; color: #fffaf4; padding: 1rem; }
     .header-inner, main { width: min(100% - 2rem, 58rem); margin-inline: auto; }
     .brand { margin: 0; font-size: 1.15rem; font-weight: 750; }
-    .site-header p:last-child { margin: .15rem 0 0; color: #e0edf0; font-size: .92rem; }
+    .site-header p:last-child { margin: .15rem 0 0; color: #f7e8dc; font-size: .92rem; }
     main { padding-block: 1.5rem 3rem; }
     h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 5vw, 2.15rem); line-height: 1.2; }
     h2 { margin: 0 0 1rem; font-size: 1.22rem; }
@@ -53,7 +53,7 @@
       border: 1px solid var(--line);
       border-radius: .85rem;
       background: var(--surface);
-      box-shadow: 0 2px 8px rgb(18 59 74 / 5%);
+      box-shadow: 0 2px 8px rgb(117 69 54 / 7%);
     }
     .identity-grid, .summary-grid {
       display: grid;
@@ -120,13 +120,13 @@
   <header class="site-header">
     <div class="header-inner">
       <p class="brand">PainPath</p>
-      <p>Patient record and daily symptom journal</p>
+      <p>Your organized space for tracking symptoms and preparing for provider conversations</p>
     </div>
   </header>
 
   <main>
     <h1>My patient record</h1>
-    <p class="intro">Record daily pain and discomfort, review symptom patterns, and prepare a report for conversations with your healthcare team.</p>
+    <p class="intro">PainPath helps you keep your pain and discomfort information organized, notice what you have been experiencing, and feel more prepared to explain it to your healthcare provider.</p>
 
     <section id="signed-out" class="panel" aria-labelledby="signed-out-title">
       <h2 id="signed-out-title">Sign in to view your record</h2>
@@ -150,7 +150,7 @@
 
       <section class="panel" aria-labelledby="journal-heading">
         <h2 id="journal-heading">Daily pain and discomfort assessment</h2>
-        <p class="muted">Record what you experienced, when it happened, and anything that may have contributed. Completed assessments are saved to the FHIR server as QuestionnaireResponse resources.</p>
+        <p class="muted">Capture the details while they are fresh: when it happened, how it felt, what may have contributed, and how it affected your day. Your saved entries create an organized history you can review before an appointment. Completed assessments are saved to the FHIR server as QuestionnaireResponse resources.</p>
         <form id="pain-form">
           <div class="form-grid">
             <div class="control">
@@ -209,8 +209,8 @@
       </section>
 
       <section class="panel" aria-labelledby="patterns-heading">
-        <h2 id="patterns-heading">Your symptom patterns</h2>
-        <p class="muted">A summary of assessments retrieved from the FHIR server. Patterns are descriptive and do not establish a medical cause or diagnosis.</p>
+        <h2 id="patterns-heading">Your organized symptom history</h2>
+        <p class="muted">See your recorded assessments together so it is easier to remember details and describe changes over time. These summaries show what you entered; they do not establish a medical cause or diagnosis.</p>
         <div class="summary-grid">
           <div class="metric"><strong id="entry-count">0</strong><span>Assessments recorded</span></div>
           <div class="metric"><strong id="average-severity">—</strong><span>Average pain level</span></div>
@@ -223,10 +223,10 @@
       </section>
 
       <section class="panel" aria-labelledby="report-heading">
-        <h2 id="report-heading">Personalized report for your healthcare provider</h2>
-        <p class="muted">Create a plain-language report from assessments retrieved from the FHIR server, including pain levels, symptoms, possible triggers, and patterns. Review it before sharing.</p>
+        <h2 id="report-heading">Get ready for your healthcare conversation</h2>
+        <p class="muted">Turn your saved assessments into a clear, organized report you can review before an appointment. It brings together your pain levels, symptoms, possible triggers, daily impact, and what seemed to help—so you have the details in front of you when talking with your healthcare provider.</p>
         <div class="actions">
-          <button id="generate-report" type="button">Generate report</button>
+          <button id="generate-report" type="button">Prepare my provider report</button>
           <button id="download-report" class="secondary" type="button" disabled>Download report</button>
           <button id="copy-report" class="secondary" type="button" disabled>Copy report</button>
         </div>
@@ -236,8 +236,8 @@
       </section>
 
       <section class="panel" aria-labelledby="share-heading">
-        <h2 id="share-heading">PainPath Assessment Summary</h2>
-        <p class="muted">Create a FHIR document containing your Patient information and PainPath pain assessments retrieved from the FHIR server. The SMART Health Link service hosts an encrypted copy so it can be opened by a compatible viewer. Review the information and share the link only with an intended recipient.</p>
+        <h2 id="share-heading">Share your organized PainPath summary</h2>
+        <p class="muted">Create a FHIR document with your patient information and saved PainPath assessments. The SMART Health Link service hosts an encrypted copy that can be opened by a compatible viewer. Review the information first, then share the link only with the healthcare professional or other recipient you intend.</p>
         <div class="actions">
           <button id="share" type="button">Create PainPath Summary SMART Health Link</button>
           <span id="share-status" class="muted" role="status" aria-live="polite"></span>
@@ -631,7 +631,7 @@
 
       if (!entries.length) {
         currentReport =
-          "PainPath symptom report\n\nNo PainPath assessments were retrieved from the FHIR server for this patient.";
+          "PainPath — My Symptom Notes for a Healthcare Conversation\n\nNo PainPath assessments were retrieved from the FHIR server for this patient. Once you record assessments, you can prepare an organized summary here.";
       } else {
         var ordered = entries.slice().sort(function (a, b) {
           return (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
@@ -660,7 +660,7 @@
         var patient = currentSummary.patient;
 
         var lines = [
-          "PainPath — Patient Pain and Discomfort Report",
+          "PainPath — My Organized Pain and Discomfort Summary",
           "Patient: " + formatName(patient),
           "Report created: " + new Date().toLocaleString(),
           "Assessment period: " + formatJournalDate(ordered[0].date) + " to " + formatJournalDate(ordered[ordered.length - 1].date),
@@ -698,11 +698,13 @@
 
         lines.push(
           "",
-          "Questions or topics to discuss with the healthcare provider:",
-          "- Do these symptoms or possible triggers suggest a pattern worth evaluating?",
-          "- Are any further assessments or changes to the care plan appropriate?",
+          "Topics to help guide my conversation with the healthcare provider:",
+          "- Here is when my pain or discomfort happened and how it affected my daily activities.",
+          "- These are the symptoms and possible contributing factors I have noticed.",
+          "- These are the things that seemed to help or did not help.",
+          "- What patterns do you notice, and what would you recommend I track or discuss next?",
           "",
-          "This report summarizes patient-entered pain and discomfort assessments. It does not establish a diagnosis, confirm a trigger, or replace medical advice."
+          "This summary organizes patient-entered information to support a conversation with a healthcare provider. It does not establish a diagnosis, confirm a trigger, or replace medical advice. Review the details for accuracy before sharing."
         );
 
         currentReport = lines.join("\n");
@@ -811,7 +813,7 @@
         type: loinc("60591-5", "Patient summary Document"),
         subject: { reference: patientEntry.fullUrl },
         date: new Date().toISOString(),
-        title: "PainPath Assessment Summary",
+        title: "PainPath Organized Symptom Summary",
         author: [{ display: "PainPath Patient App" }],
         section: [
           {
@@ -943,7 +945,7 @@
         var payload = {
           url: "https://api.vaxx.link/api/shl/" + shl.id,
           key: key,
-          label: "PainPath Assessment Summary"
+          label: "PainPath Organized Symptom Summary"
         };
 
         var shlink = "shlink:/" + base64url(JSON.stringify(payload));
@@ -956,7 +958,7 @@
         drawQr(viewer);
 
         status.textContent =
-          "PainPath summary SMART Health Link created. Review the recipient and share securely.";
+          "Your organized PainPath summary link is ready. Review the information and recipient before sharing.";
 
       } catch (error) {
         status.textContent =
