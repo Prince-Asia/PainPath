@@ -229,10 +229,16 @@
           <button id="generate-report" type="button">Prepare my provider report</button>
           <button id="download-report" class="secondary" type="button" disabled>Download report</button>
           <button id="copy-report" class="secondary" type="button" disabled>Copy report</button>
+          <button id="save-report" class="secondary" type="button" disabled>Save to My FHIR Record</button>
         </div>
         <label for="report-output" style="margin-top:1rem">Report preview</label>
         <textarea id="report-output" readonly placeholder="Your report will appear here." aria-live="polite"></textarea>
         <p id="report-status" class="muted" role="status" aria-live="polite"></p>
+
+        <h3>Previously saved provider reports</h3>
+        <p class="muted">Reports saved here are stored on the FHIR server, not just in this browser. You can open a saved report when you sign in again.</p>
+        <div id="saved-reports-status" class="status" role="status" aria-live="polite">Checking the FHIR server for saved reports…</div>
+        <div id="saved-reports-list" class="entry-list"></div>
       </section>
 
       <section class="panel" aria-labelledby="share-heading">
@@ -255,26 +261,49 @@
   <script>
     var currentSummary = null;
     var currentReport = "";
+    var currentReportSaved = false;
+    var savedReportResources = [];
+
     var authParams = new URLSearchParams(location.search);
     var cameBackFromAuth = authParams.has("code") || authParams.has("error") || authParams.has("state");
 
+    var PAIN_QUESTION_LINKS = {
+      date: "assessment-date",
+      time: "assessment-time",
+      severity: "pain-level",
+      location: "pain-location",
+      symptoms: "symptoms",
+      triggers: "triggers",
+      impact: "impact",
+      relief: "relief",
+      notes: "additional-notes"
+    };
+
+    var currentClient = null;
+    var currentEntries = [];
+    var currentQuestionnaireResponses = [];
+
     // This completes the SMART sign-in flow and reads the signed-in Patient.
-    // It retrieves Patient demographics and the patient's PainPath QuestionnaireResponse assessments.
-    // The student should see the patient record and journal without requesting Observation data.
+    // It retrieves Patient demographics, pain assessments, and saved provider reports.
     FHIR.oauth2.ready()
-      .then(function (client) {
-        return client.patient.read().then(function (patient) {
-          showPatient(patient);
-          currentSummary = { patient: patient, assessments: [] };
-          document.getElementById("signed-out").hidden = true;
-          document.getElementById("record").hidden = false;
-          setAssessmentDate();
-          currentClient = client;
-          loadJournal(client, client.patient.id);
-        });
+      .then(async function (client) {
+        var patient = await client.patient.read();
+
+        showPatient(patient);
+        currentSummary = { patient: patient, assessments: [] };
+        document.getElementById("signed-out").hidden = true;
+        document.getElementById("record").hidden = false;
+        setAssessmentDate();
+
+        currentClient = client;
+
+        await loadJournal(client, client.patient.id);
+        await loadSavedReports(client, client.patient.id);
       })
       .catch(function (error) {
-        if (cameBackFromAuth) showPageError("We could not load your patient record. Please sign in again. " + readableError(error));
+        if (cameBackFromAuth) {
+          showPageError("We could not load your patient record. Please sign in again. " + readableError(error));
+        }
       });
 
     function formatName(patient) {
@@ -309,22 +338,6 @@
       var localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       document.getElementById("assessment-date").value = localDate;
     }
-
-    var PAIN_QUESTION_LINKS = {
-      date: "assessment-date",
-      time: "assessment-time",
-      severity: "pain-level",
-      location: "pain-location",
-      symptoms: "symptoms",
-      triggers: "triggers",
-      impact: "impact",
-      relief: "relief",
-      notes: "additional-notes"
-    };
-
-    var currentClient = null;
-    var currentEntries = [];
-    var currentQuestionnaireResponses = [];
 
     // Retrieves the signed-in Patient's PainPath assessments from FHIR.
     async function loadJournal(client, patientId) {
@@ -369,8 +382,6 @@
             .localeCompare(a.date + "T" + (a.time || "00:00"));
         });
 
-        // Keep the latest retrieved FHIR assessments with the Patient data
-        // so the sharing function receives the correct resources.
         if (currentSummary) {
           currentSummary.assessments = currentQuestionnaireResponses.slice();
         }
@@ -515,10 +526,13 @@
         var created = await currentClient.create(response);
         form.reset();
         setAssessmentDate();
+
         currentReport = "";
+        currentReportSaved = false;
         document.getElementById("report-output").value = "";
         document.getElementById("download-report").disabled = true;
         document.getElementById("copy-report").disabled = true;
+        document.getElementById("save-report").disabled = true;
 
         await loadJournal(currentClient, patientId);
 
@@ -710,11 +724,268 @@
         currentReport = lines.join("\n");
       }
 
+      currentReportSaved = false;
+
       document.getElementById("report-output").value = currentReport;
       document.getElementById("download-report").disabled = false;
       document.getElementById("copy-report").disabled = false;
+      document.getElementById("save-report").disabled = false;
       document.getElementById("report-status").textContent =
-        "Report generated. Review it for accuracy before sharing.";
+        "Report generated. Review it for accuracy before sharing or saving.";
+    }
+
+    // Converts report text into UTF-8-safe Base64 for a FHIR Attachment.
+    // This keeps punctuation and other non-English characters intact.
+    function utf8ToBase64(value) {
+      var bytes = new TextEncoder().encode(String(value));
+      var binary = "";
+      var chunkSize = 0x8000;
+
+      for (var i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(
+          null,
+          bytes.subarray(i, i + chunkSize)
+        );
+      }
+
+      return btoa(binary);
+    }
+
+    function base64ToUtf8(value) {
+      var binary = atob(value);
+      var bytes = new Uint8Array(binary.length);
+
+      for (var i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+
+      return new TextDecoder().decode(bytes);
+    }
+
+    // Saves the generated report as a FHIR R4 DocumentReference resource.
+    // The report itself is stored in the Attachment.data field.
+    async function saveProviderReport() {
+      var button = document.getElementById("save-report");
+      var status = document.getElementById("report-status");
+
+      if (!currentClient || !currentSummary || !currentSummary.patient) {
+        status.textContent = "Sign in to a patient record before saving a report.";
+        return;
+      }
+
+      if (!currentReport.trim()) {
+        status.textContent = "Prepare the provider report before saving it.";
+        return;
+      }
+
+      if (currentReportSaved) {
+        status.textContent = "This report has already been saved to the FHIR server.";
+        button.disabled = true;
+        return;
+      }
+
+      button.disabled = true;
+      status.textContent = "Saving your provider report to the FHIR server…";
+
+      var now = new Date();
+      var patientId = currentClient.patient.id;
+      var reportIdentifier = makeId();
+
+      var documentReference = {
+        resourceType: "DocumentReference",
+        identifier: [{
+          system: "https://prince-asia.github.io/PainPath/report",
+          value: reportIdentifier
+        }],
+        status: "current",
+        docStatus: "final",
+        type: {
+          text: "PainPath provider conversation report"
+        },
+        subject: {
+          reference: "Patient/" + patientId
+        },
+        date: now.toISOString(),
+        description: "Patient-generated PainPath summary of recorded pain and discomfort assessments.",
+        author: [{
+          reference: "Patient/" + patientId,
+          display: formatName(currentSummary.patient)
+        }],
+        content: [{
+          attachment: {
+            contentType: "text/plain",
+            language: "en",
+            data: utf8ToBase64(currentReport),
+            title: "PainPath Provider Report",
+            creation: now.toISOString()
+          }
+        }]
+      };
+
+      try {
+        var created = await currentClient.create(documentReference);
+
+        currentReportSaved = true;
+        button.disabled = true;
+
+        status.textContent =
+          "Your provider report was saved to the FHIR server."
+          + (created && created.id ? " DocumentReference ID: " + created.id : "");
+
+        await loadSavedReports(currentClient, patientId);
+
+      } catch (error) {
+        currentReportSaved = false;
+        button.disabled = false;
+
+        status.textContent =
+          "The FHIR server did not accept the provider report. "
+          + "Check that DocumentReference read and write permissions have been added "
+          + "and that the server supports saving DocumentReference resources. "
+          + readableError(error);
+      }
+    }
+
+    // Retrieves this Patient's previously saved PainPath provider reports.
+    async function loadSavedReports(client, patientId) {
+      var status = document.getElementById("saved-reports-status");
+      var list = document.getElementById("saved-reports-list");
+
+      status.textContent = "Checking the FHIR server for saved PainPath reports…";
+      list.textContent = "";
+      savedReportResources = [];
+
+      try {
+        var query = "DocumentReference?subject="
+          + encodeURIComponent("Patient/" + patientId)
+          + "&_count=100";
+
+        var bundle = await client.request(query);
+        var resources = [];
+
+        while (bundle) {
+          (bundle.entry || []).forEach(function (entry) {
+            if (entry && entry.resource &&
+                entry.resource.resourceType === "DocumentReference") {
+              resources.push(entry.resource);
+            }
+          });
+
+          var next = (bundle.link || []).filter(function (link) {
+            return link.relation === "next";
+          })[0];
+
+          bundle = next ? await client.request(next.url) : null;
+        }
+
+        // Only show documents created by this PainPath report feature.
+        savedReportResources = resources.filter(function (resource) {
+          return Array.isArray(resource.identifier) &&
+            resource.identifier.some(function (identifier) {
+              return identifier &&
+                identifier.system === "https://prince-asia.github.io/PainPath/report";
+            }) &&
+            Array.isArray(resource.content) &&
+            resource.content.some(function (content) {
+              return content && content.attachment &&
+                content.attachment.data;
+            });
+        });
+
+        savedReportResources.sort(function (a, b) {
+          return String(b.date || "").localeCompare(String(a.date || ""));
+        });
+
+        renderSavedReports();
+
+      } catch (error) {
+        status.textContent =
+          "Saved reports could not be retrieved. The FHIR server may not support "
+          + "DocumentReference search, or the app may not yet have permission to read it. "
+          + readableError(error);
+      }
+    }
+
+    // Displays saved reports and provides a button to open each report.
+    function renderSavedReports() {
+      var status = document.getElementById("saved-reports-status");
+      var list = document.getElementById("saved-reports-list");
+
+      list.textContent = "";
+
+      if (!savedReportResources.length) {
+        status.textContent =
+          "No previously saved PainPath provider reports were found for this patient.";
+        return;
+      }
+
+      status.textContent =
+        savedReportResources.length + " saved PainPath provider report(s) found on the FHIR server.";
+
+      savedReportResources.forEach(function (resource) {
+        var card = document.createElement("article");
+        card.className = "entry-card";
+
+        var heading = document.createElement("h3");
+        heading.textContent = "PainPath Provider Report";
+        card.appendChild(heading);
+
+        var dateLine = document.createElement("p");
+        dateLine.className = "entry-meta";
+        dateLine.textContent = resource.date
+          ? "Saved: " + new Date(resource.date).toLocaleString()
+          : "Saved date not recorded";
+        card.appendChild(dateLine);
+
+        var openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.className = "secondary";
+        openButton.textContent = "Open saved report";
+
+        openButton.addEventListener("click", function () {
+          openSavedReport(resource);
+        });
+
+        card.appendChild(openButton);
+        list.appendChild(card);
+      });
+    }
+
+    // Opens the text stored in a FHIR DocumentReference Attachment.
+    function openSavedReport(resource) {
+      var attachment = resource &&
+        resource.content &&
+        resource.content[0] &&
+        resource.content[0].attachment;
+
+      if (!attachment || !attachment.data) {
+        document.getElementById("saved-reports-status").textContent =
+          "This saved document does not contain readable report text.";
+        return;
+      }
+
+      try {
+        currentReport = base64ToUtf8(attachment.data);
+        currentReportSaved = true;
+
+        document.getElementById("report-output").value = currentReport;
+        document.getElementById("download-report").disabled = false;
+        document.getElementById("copy-report").disabled = false;
+        document.getElementById("save-report").disabled = true;
+
+        document.getElementById("report-status").textContent =
+          "Previously saved report opened from the FHIR server. You can review, download, or copy it.";
+
+        document.getElementById("report-heading").scrollIntoView({
+          behavior: "smooth",
+          block: "start"
+        });
+
+      } catch (error) {
+        document.getElementById("saved-reports-status").textContent =
+          "The saved report was found, but its text could not be opened. "
+          + readableError(error);
+      }
     }
 
     function downloadReport() {
@@ -748,7 +1019,6 @@
     }
 
     // Escapes patient-entered text before placing it inside the FHIR narrative.
-    // This prevents characters such as < and > from being interpreted as HTML.
     function escapeHtml(value) {
       return String(value == null ? "" : value)
         .replace(/&/g, "&amp;")
@@ -759,18 +1029,13 @@
     }
 
     // Creates a FHIR document Bundle containing the Patient and PainPath assessments.
-    // Includes the original QuestionnaireResponse resources and a readable narrative
-    // so a compatible viewer can display assessment details.
     function painPathSummaryBundle(data) {
       var patient = cloneResource(data.patient);
       var patientEntry = makeEntry(patient);
 
-      // Use the assessments supplied to this function.
-      // This avoids depending on a separate global variable.
       var assessments = (data.assessments || []).map(cloneResource);
       var assessmentEntries = assessments.map(makeEntry);
 
-      // Convert the original FHIR resources into readable assessment details.
       var readableAssessments = assessments
         .map(questionnaireResponseToEntry)
         .filter(Boolean);
@@ -843,15 +1108,15 @@
       var compositionEntry = makeEntry(composition);
 
       return {
-  resourceType: "Bundle",
-  identifier: {
-    system: "https://prince-asia.github.io/PainPath",
-    value: "a-unique-document-identifier"
-  },
-  type: "document",
-  timestamp: new Date().toISOString(),
-  entry: [compositionEntry, patientEntry].concat(assessmentEntries)
-};
+        resourceType: "Bundle",
+        identifier: {
+          system: "https://prince-asia.github.io/PainPath/document",
+          value: makeId()
+        },
+        type: "document",
+        timestamp: new Date().toISOString(),
+        entry: [compositionEntry, patientEntry].concat(assessmentEntries)
+      };
     }
 
     function cloneResource(resource) {
@@ -1015,17 +1280,17 @@
     document.getElementById("generate-report").addEventListener("click", generateReport);
     document.getElementById("download-report").addEventListener("click", downloadReport);
     document.getElementById("copy-report").addEventListener("click", copyReport);
+    document.getElementById("save-report").addEventListener("click", saveProviderReport);
 
     document.getElementById("share").addEventListener("click", function () {
       if (currentSummary) {
-        // Pass both the Patient and the latest FHIR assessments to the sharing function.
         currentSummary.assessments = currentQuestionnaireResponses.slice();
         createHealthLink(currentSummary);
       }
     });
 
     // Signs out of the local SMART app session and returns to the signed-out landing page.
-    // Pain assessments remain on the FHIR server.
+    // Pain assessments and saved provider reports remain on the FHIR server.
     document.getElementById("sign-out").addEventListener("click", function (event) {
       event.preventDefault();
       sessionStorage.clear();
