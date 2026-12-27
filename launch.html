@@ -31,22 +31,29 @@
     var incomingIss = params.get("iss");
     var selectedIss = incomingIss || sandboxIss;
 
-    // This is a public client. Do not place a client secret in browser code.
-    //
-    // Patient.read:
-    // Allows PainPath to retrieve the patient's demographic information.
-    //
-    // QuestionnaireResponse.read:
+    // PainPath is a public browser-based client.
+    // A client secret must never be placed in browser code.
+
+    // launch/patient:
+    // Requests patient context during the standalone sign-in process.
+
+    // openid and fhirUser:
+    // Request sign-in identity information when supported by the server.
+
+    // patient/Patient.read:
+    // Allows PainPath to retrieve the authorized patient's demographic record.
+
+    // patient/QuestionnaireResponse.read:
     // Allows PainPath to retrieve previously saved pain assessments.
-    //
-    // QuestionnaireResponse.write:
-    // Allows PainPath to save new pain assessments.
-    //
-    // DocumentReference.read:
-    // Allows PainPath to retrieve previously saved provider reports.
-    //
-    // DocumentReference.write:
-    // Allows PainPath to save provider reports to the patient's FHIR record.
+
+    // patient/QuestionnaireResponse.write:
+    // Allows PainPath to save new pain assessments to the FHIR record.
+
+    // patient/DocumentReference.read:
+    // Allows PainPath to retrieve previously saved PainPath Health Summaries.
+
+    // patient/DocumentReference.write:
+    // Allows PainPath to save PainPath Health Summaries to the FHIR record.
 
     FHIR.oauth2.authorize({
       clientId: "my_web_app",
