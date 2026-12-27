@@ -56,7 +56,7 @@ For this repository, the expected pages are:
 
 `launch.html` requests the following SMART scopes:
 
-launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write
+   launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write.   
 
 These permissions allow PainPath to read the authorized Patient resource, save and retrieve pain assessments using FHIR QuestionnaireResponse resources, and save and retrieve provider reports using FHIR DocumentReference resources.
 
