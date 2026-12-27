@@ -6,7 +6,7 @@
 
 PainPath is a patient-facing application that helps people keep track of their pain experiences and organize information before a healthcare appointment.
 
-Patients can use PainPath to review selected health information, record and save pain assessments, review their history, and prepare information to share with healthcare providers.
+Patients can use PainPath to review selected health information, record and save pain assessments, see patterns in their symptom history, prepare a PainPath Health Summary, and share their information through a SMART Health Link.
 
 ## Launch Instructions
 
@@ -36,13 +36,14 @@ Patients can use PainPath to:
 - Sign in securely through SMART on FHIR.
 - View their authorized patient information.
 - Record pain severity using a 0–10 scale.
-- Document pain location, symptoms, possible triggers, impact, and relief.
+- Document pain location, symptoms, possible triggers, impact on daily activities, and what seemed to help.
 - Save and review previous pain assessments.
 - View a summary of their reported pain history.
-- Create, save, and retrieve provider reports.
-- Prepare a patient summary and demonstrate sharing it through a SMART Health Link and QR code.
+- Prepare, download, copy, and save a PainPath Health Summary.
+- Retrieve previously saved health summaries.
+- Create and share an organized patient summary through an encrypted SMART Health Link and QR code.
 
-PainPath goes beyond a basic patient record viewer. It adds a pain assessment and history feature, a summary of patient-reported information, provider reports, and an information-sharing feature.
+PainPath goes beyond a basic patient record viewer. It adds a daily pain assessment, a history of saved assessments, a summary of patient-reported information, and a way to prepare and share that information.
 
 ## Requirement 2 – FHIR Data Retrieval and Use
 
@@ -54,19 +55,19 @@ PainPath uses three types of FHIR records:
 |---|---|---|
 | Patient | Basic patient information. | Displays information for the authorized patient. |
 | QuestionnaireResponse | Answers submitted through a form or questionnaire. | Saves and retrieves the patient's pain assessments. |
-| DocumentReference | Information about a saved document or report. | Finds and retrieves provider reports saved by PainPath. |
+| DocumentReference | Information about a saved document or report. | Finds and retrieves saved PainPath Health Summaries. |
 
 ### How PainPath uses the information
 
 **Patient information**
 
-When a patient signs in, PainPath retrieves their Patient record and displays their basic information.
+When a patient signs in, PainPath retrieves their Patient record and displays their basic information, such as name, gender, and date of birth.
 
 The application uses this function to retrieve the record:
 
 `client.patient.read()`
 
-**Pain assessments**
+**Daily pain assessments**
 
 When a patient saves a pain assessment, PainPath saves it as a QuestionnaireResponse record. When the patient returns, PainPath looks for previously saved assessments belonging to that same patient.
 
@@ -74,15 +75,17 @@ Example request:
 
 `GET QuestionnaireResponse?subject=Patient/{id}&_sort=-authored&_count=100`
 
-PainPath uses the saved assessments to display the patient's history and calculate summary information, including the number of assessments, average pain level, highest reported pain level, and frequently reported triggers.
+PainPath uses the saved assessments to display the patient's history and calculate summary information, including the number of assessments, average pain level, highest reported pain level, and frequently noted triggers.
 
-**Provider reports**
+**PainPath Health Summaries**
 
-PainPath saves provider reports and uses DocumentReference records to find them again.
+PainPath saves health summaries and uses DocumentReference records to find them again.
 
 Example request:
 
 `GET DocumentReference?subject=Patient/{id}&_count=100`
+
+This allows patients to retrieve previously saved summaries when they sign in again.
 
 PainPath searches for records connected to the patient who signed in. This helps ensure that the app retrieves information belonging to the correct patient.
 
@@ -138,8 +141,8 @@ Scopes are the permissions PainPath asks the patient to approve. Each one tells 
 | `patient/Patient.read` | Allows PainPath to read patient information. |
 | `patient/QuestionnaireResponse.read` | Allows PainPath to retrieve saved pain assessments. |
 | `patient/QuestionnaireResponse.write` | Allows PainPath to save new pain assessments. |
-| `patient/DocumentReference.read` | Allows PainPath to retrieve saved provider reports. |
-| `patient/DocumentReference.write` | Allows PainPath to save provider reports. |
+| `patient/DocumentReference.read` | Allows PainPath to retrieve saved health summaries. |
+| `patient/DocumentReference.write` | Allows PainPath to save health summaries. |
 
 The patient reviews and approves the requested permissions during sign-in. The sandbox determines which permissions are actually granted. PainPath can only use the permissions it receives.
 
@@ -173,23 +176,45 @@ Once the connection is ready, PainPath can retrieve patient information, find sa
 
 ### PainPath workflow
 
-This diagram shows the patient's journey from opening PainPath to sharing a patient summary.
+The diagram shows how PainPath and the SMART Health IT sandbox communicate during sign-in and when patient information is retrieved or saved.
 
 ```mermaid
-flowchart TD
-    A[Patient] --> B[Open PainPath Launch Page]
-    B --> C[SMART Health IT Sign-In]
-    C --> D[Review and Approve Permissions]
-    D --> E[Return to PainPath]
-    E --> F[Connect to Sandbox]
-    F --> G[View Patient Information]
-    F --> H[Save and Review Pain Assessments]
-    F --> I[Save and Retrieve Provider Reports]
-    G --> J[Prepare Patient Summary]
-    H --> J
-    I --> J
-    J --> K[Encrypted Sharing]
-    K --> L[SMART Health Link and QR Code]
+sequenceDiagram
+    actor Patient
+    participant Browser as PainPath Launch Page
+    participant Auth as SMART Authorization Server
+    participant Token as SMART Token Service
+    participant App as PainPath App
+    participant FHIR as FHIR R4 Server
+
+    Patient->>Browser: Open PainPath
+    Browser->>Auth: Request authorization and permissions
+    Auth->>Patient: Display sign-in and permission approval
+    Patient->>Auth: Sign in and approve access
+    Auth-->>Browser: Return authorization code
+    Browser->>App: Redirect to index.html
+    App->>Token: Exchange authorization code
+    Token-->>App: Return access token and granted context
+
+    App->>FHIR: Request authorized Patient information
+    FHIR-->>App: Return Patient record
+
+    App->>FHIR: Request saved pain assessments
+    FHIR-->>App: Return QuestionnaireResponse records
+
+    App->>FHIR: Save new pain assessment
+    FHIR-->>App: Return save confirmation
+
+    App->>FHIR: Request saved health summaries
+    FHIR-->>App: Return DocumentReference records
+
+    Patient->>App: Prepare PainPath Health Summary
+    App->>App: Create and encrypt FHIR document
+    App->>FHIR: Save summary when requested
+    FHIR-->>App: Return save response
+
+    App->>Patient: Generate SMART Health Link and QR code
+    Patient->>Patient: Share link with intended recipient
 ```
 
 ## Requirement 4 – Accurate and Understandable Information
@@ -200,11 +225,11 @@ The application distinguishes between patient-reported information and verified 
 
 PainPath displays only the information available for the selected sandbox patient and the permissions granted during sign-in. It does not represent a complete medical record.
 
-If the sandbox has no saved pain assessments or reports, there will be no saved entries to display. This does not mean the patient has no pain or other medical conditions.
+If the sandbox has no saved pain assessments or health summaries, there will be no saved entries to display. This does not mean the patient has no pain or other medical conditions.
 
 If a request fails, the requested information may not load or save. Missing information is not treated as proof that a condition or symptom is absent.
 
-Provider reports are intended to help patients organize information for healthcare discussions. They are not diagnoses or treatment recommendations.
+The PainPath Health Summary is intended to help patients organize information for healthcare discussions. It is not a diagnosis or treatment recommendation.
 
 ## Requirement 5 – Responsible Development
 
@@ -255,6 +280,6 @@ This feature demonstrates how information already entered by a patient can be pr
 
 ### What works and what is limited?
 
-The demonstration creates the patient summary, encrypts the information, sends it to the sharing service, and generates a SMART Health Link and QR code.
+The demonstration creates the patient summary, encrypts the information, sends it to the sharing service, and generates a SMART Health Link and QR code. The generated link can be opened in the demonstration viewer.
 
 The sharing workflow depends on the external demonstration service and viewer. It is not a production health information exchange and must not be used to share real patient information.
