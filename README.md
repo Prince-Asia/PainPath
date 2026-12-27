@@ -1,7 +1,7 @@
 # PainPath — SMART Patient App
 
 
-PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs in through the SMART Health IT sandbox and can review selected information, record pain experiences, and prepare for a healthcare appointment.
+PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs in through the SMART Health IT sandbox and can review selected information, record pain experiences, and prepare information to share with a healthcare provider.
 
 
 ## What the app does
@@ -56,9 +56,7 @@ For this repository, the expected pages are:
 
 `launch.html` requests the following SMART scopes:
 
-
 launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write
-
 
 The SMART Health Link is hosted through a demonstration service. Treat generated links as sensitive and share them only in a controlled demonstration.
 
