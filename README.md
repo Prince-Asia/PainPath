@@ -58,8 +58,7 @@ For this repository, the expected pages are:
 
 launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write
 
-The SMART Health Link is hosted through a demonstration service. Treat generated links as sensitive and share them only in a controlled demonstration.
-
+These permissions allow PainPath to read the authorized Patient resource, save and retrieve pain assessments using FHIR QuestionnaireResponse resources, and save and retrieve provider reports using FHIR DocumentReference resources.
 
 ## Important demonstration limitations
 
