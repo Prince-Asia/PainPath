@@ -13,8 +13,6 @@ PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs
 
 - Saves and retrieves daily pain and discomfort assessments as FHIR QuestionnaireResponse resources.
 
-- Saves appointment-preparation notes as separate FHIR `QuestionnaireResponse` resources, identified by their own questionnaire canonical URL so they are not mixed with daily pain assessments.
-
 - Organizes saved assessments into a symptom history, including assessment counts, average and highest pain levels, and frequently reported triggers.
 
 - Generates a plain-language provider report from saved patient-reported assessments, with options to preview, copy, download, and save the report as a FHIR DocumentReference for later retrieval.
@@ -59,10 +57,10 @@ For this repository, the expected pages are:
 `launch.html` requests the following SMART scopes:
 
 
-launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write
+launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write patient/DocumentReference.read patient/DocumentReference.write
 
 
-These permissions support the Patient and Observation reads, plus reading and creating QuestionnaireResponse resources for pain assessments and appointment preparation.
+The SMART Health Link is hosted through a demonstration service. Treat generated links as sensitive and share them only in a controlled demonstration.
 
 
 ## Important demonstration limitations
@@ -70,11 +68,11 @@ These permissions support the Patient and Observation reads, plus reading and cr
 
 - Use synthetic sandbox data only. Do not enter real patient information or protected health information into this demonstration app.
 
-- The app displays selected Observation types; it does not claim to display a complete medical record.
+- The app displays basic patient information and patient-reported pain assessments; it does not represent a complete medical record.
 
-- The appointment-preparation QuestionnaireResponse uses a PainPath-specific canonical identifier to distinguish it from daily pain assessments. It is not a substitute for a formally published clinical Questionnaire definition.
+- Provider reports organize patient-entered information to support healthcare discussions. They do not establish a diagnosis or replace clinical evaluation.
 
-- The IPS workflow creates an IPS-style document Bundle from the resources currently selected by the app. It should not be represented as a fully validated or production-certified IPS implementation.
+- The FHIR document Bundle is an IPS-style demonstration containing the Patient resource and selected PainPath assessment resources. It should not be represented as a fully validated or production-certified IPS implementation.
 
 - The SMART Health Link is hosted through a demonstration service. Treat the generated link as sensitive and share it only in a controlled demonstration.
 
