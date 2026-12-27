@@ -7,19 +7,19 @@ PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs
 ## What the app does
 
 
-- Reads the authorized Patient resource and displays basic patient information.
+- Reads the authorized FHIR Patient resource and displays basic patient information.
 
-- Captures patient-reported pain severity using a 0–10 pain scale, along with pain location, symptoms, triggers.
+- Captures patient-reported pain severity using a 0–10 pain scale, along with pain location, symptoms, possible triggers, daily impact, relief measures, and additional notes.
 
-- Saves daily pain and discomfort assessments as FHIR `QuestionnaireResponse` resources.
+- Saves and retrieves daily pain and discomfort assessments as FHIR QuestionnaireResponse resources.
 
 - Saves appointment-preparation notes as separate FHIR `QuestionnaireResponse` resources, identified by their own questionnaire canonical URL so they are not mixed with daily pain assessments.
 
-- Retrieves the patient's saved appointment preparation on a later sign-in.
+- Organizes saved assessments into a symptom history, including assessment counts, average and highest pain levels, and frequently reported triggers.
 
-- Creates a plain-language appointment summary from the saved pain assessments and appointment notes.
+- Generates a plain-language provider report from saved patient-reported assessments, with options to preview, copy, download, and save the report as a FHIR DocumentReference for later retrieval.
 
-- Builds an IPS-style FHIR document Bundle from the Patient and saved pain assessment resources, and can create an encrypted SMART Health Link through a demonstration hosting service.
+- Creates a FHIR document Bundle containing the Patient resource and saved pain assessments, with an encrypted SMART Health Link and QR code for sharing through the demonstration hosting service.
 
 
 ## Project files
