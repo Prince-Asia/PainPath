@@ -59,7 +59,7 @@ For this repository, the expected pages are:
 `launch.html` requests the following SMART scopes:
 
 
-`launch/patient openid fhirUser patient/Patient.read patient/Observation.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write`
+launch/patient openid fhirUser patient/Patient.read patient/QuestionnaireResponse.read patient/QuestionnaireResponse.write
 
 
 These permissions support the Patient and Observation reads, plus reading and creating QuestionnaireResponse resources for pain assessments and appointment preparation.
