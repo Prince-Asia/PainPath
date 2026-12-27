@@ -550,72 +550,7 @@
     }
 
     function renderJournal(entries) {
-      currentEntries = entries.slice();
-      var count = entries.length;
 
-      var average = count
-        ? entries.reduce(function (sum, item) {
-            return sum + Number(item.severity || 0);
-          }, 0) / count
-        : null;
-
-      var highest = count
-        ? Math.max.apply(null, entries.map(function (item) {
-            return Number(item.severity || 0);
-          }))
-        : null;
-
-      var triggerCounts = {};
-
-      entries.forEach(function (item) {
-        splitTags(item.triggers).forEach(function (trigger) {
-          var key = trigger.toLowerCase();
-          if (!triggerCounts[key]) {
-            triggerCounts[key] = { label: trigger, count: 0 };
-          }
-          triggerCounts[key].count++;
-        });
-      });
-
-      var common = Object.keys(triggerCounts).sort(function (a, b) {
-        return triggerCounts[b].count - triggerCounts[a].count;
-      })[0];
-
-      document.getElementById("entry-count").textContent = String(count);
-      document.getElementById("average-severity").textContent =
-        average == null ? "—" : average.toFixed(1) + " / 10";
-      document.getElementById("highest-severity").textContent =
-        highest == null ? "—" : highest + " / 10";
-      document.getElementById("common-trigger").textContent =
-        common ? triggerCounts[common].label + " (" + triggerCounts[common].count + ")" : "Not noted";
-
-      var list = document.getElementById("journal-entries");
-      list.textContent = "";
-      document.getElementById("journal-empty").hidden = count > 0;
-
-      entries.slice().sort(function (a, b) {
-        return (b.date + "T" + (b.time || "00:00"))
-          .localeCompare(a.date + "T" + (a.time || "00:00"));
-      }).slice(0, 10).forEach(function (item) {
-        var card = document.createElement("article");
-        card.className = "entry-card";
-
-        var heading = document.createElement("h3");
-        heading.textContent =
-          formatJournalDate(item.date) + (item.time ? " · " + item.time : "");
-
-        card.appendChild(heading);
-        addEntryLine(card, "Pain level: " + item.severity + "/10");
-        if (item.location) addEntryLine(card, "Location: " + item.location);
-        addEntryLine(card, "Symptoms: " + item.symptoms);
-        if (item.triggers) addEntryLine(card, "Possible triggers: " + item.triggers);
-        if (item.impact) addEntryLine(card, "Effect on activities: " + item.impact);
-        if (item.relief) addEntryLine(card, "What helped: " + item.relief);
-        if (item.notes) addEntryLine(card, "Notes: " + item.notes);
-
-        list.appendChild(card);
-      });
-    }
 
     function addEntryLine(parent, text) {
       var line = document.createElement("p");
