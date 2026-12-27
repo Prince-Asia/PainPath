@@ -25,7 +25,7 @@ PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs
 ## Project files
 | File | Purpose |
 | --- | --- |
-| `index.html` | Patient record, assessment journal, appointment preparation, report, and IPS/SMART Health Link workflow. |
+| `index.html` | Patient record, pain assessment journal, provider report, and IPS/SMART Health Link workflow. |
 | `launch.html` | Starts the standalone SMART patient sign-in and requests the permissions used by the app. |
 | `health.html` | Static hosting smoke check. |
 | `.nojekyll` | Helps GitHub Pages serve project files as-is. |
