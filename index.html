@@ -843,14 +843,15 @@
       var compositionEntry = makeEntry(composition);
 
       return {
-        resourceType: "Bundle",
-        type: "document",
-        timestamp: new Date().toISOString(),
-        entry: [
-          compositionEntry,
-          patientEntry
-        ].concat(assessmentEntries)
-      };
+  resourceType: "Bundle",
+  identifier: {
+    system: "https://prince-asia.github.io/PainPath",
+    value: "a-unique-document-identifier"
+  },
+  type: "document",
+  timestamp: new Date().toISOString(),
+  entry: [compositionEntry, patientEntry].concat(assessmentEntries)
+};
     }
 
     function cloneResource(resource) {
