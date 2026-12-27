@@ -19,7 +19,7 @@ PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs
 
 - Creates a plain-language appointment summary from the saved pain assessments and appointment notes.
 
-- Builds an IPS-style FHIR document Bundle from the Patient and selected Observation resources and can create an encrypted SMART Health Link through the demonstration hosting service.
+- Builds an IPS-style FHIR document Bundle from the Patient and saved pain assessment resources, and can create an encrypted SMART Health Link through a demonstration hosting service.
 
 
 ## Project files
