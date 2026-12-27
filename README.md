@@ -4,7 +4,7 @@
 **GitHub Repository:** https://github.com/Prince-Asia/PainPath  
 **Launch Page:** https://prince-asia.github.io/PainPath/launch.html
 
-PainPath is a patient-facing SMART on FHIR R4 application that allows patients to review selected health information, document pain experiences, and prepare information to share with healthcare providers.
+PainPath is a patient-facing SMART on FHIR R4 application that allows patients to review selected health information, document pain/discomfort experiences, and prepare information to share with healthcare providers.
 
 ## Requirement 1 – Working App and Clear Purpose
 
