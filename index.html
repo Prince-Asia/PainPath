@@ -224,28 +224,28 @@
 
       <section class="panel" aria-labelledby="report-heading">
         <h2 id="report-heading">Get ready for your healthcare conversation</h2>
-        <p class="muted">Turn your saved assessments into a clear, organized report you can review before an appointment. It brings together your pain levels, symptoms, possible triggers, daily impact, and what seemed to help—so you have the details in front of you when talking with your healthcare provider.</p>
+        <p class="muted">Turn your saved assessments into a clear, organized PainPath Health Summary you can review before an appointment. It brings together your pain levels, symptoms, possible triggers, daily impact, and what seemed to help—so you have the details in front of you when talking with your healthcare provider.</p>
         <div class="actions">
-          <button id="generate-report" type="button">Prepare my provider report</button>
-          <button id="download-report" class="secondary" type="button" disabled>Download report</button>
-          <button id="copy-report" class="secondary" type="button" disabled>Copy report</button>
+          <button id="generate-report" type="button">Create my PainPath Health Summary</button>
+          <button id="download-report" class="secondary" type="button" disabled>Download summary</button>
+          <button id="copy-report" class="secondary" type="button" disabled>Copy summary</button>
           <button id="save-report" class="secondary" type="button" disabled>Save to My FHIR Record</button>
         </div>
-        <label for="report-output" style="margin-top:1rem">Report preview</label>
-        <textarea id="report-output" readonly placeholder="Your report will appear here." aria-live="polite"></textarea>
+        <label for="report-output" style="margin-top:1rem">Health Summary Preview</label>
+        <textarea id="report-output" readonly placeholder="Your PainPath Health Summary will appear here." aria-live="polite"></textarea>
         <p id="report-status" class="muted" role="status" aria-live="polite"></p>
 
-        <h3>Previously saved provider reports</h3>
-        <p class="muted">Reports saved here are stored on the FHIR server, not just in this browser. You can open a saved report when you sign in again.</p>
-        <div id="saved-reports-status" class="status" role="status" aria-live="polite">Checking the FHIR server for saved reports…</div>
+        <h3>My Saved Health Summaries</h3>
+        <p class="muted">Health Summaries saved here are stored on the FHIR server, not just in this browser. You can open a saved summary when you sign in again.</p>
+        <div id="saved-reports-status" class="status" role="status" aria-live="polite">Checking the FHIR server for saved Health Summaries…</div>
         <div id="saved-reports-list" class="entry-list"></div>
       </section>
 
       <section class="panel" aria-labelledby="share-heading">
-        <h2 id="share-heading">Share your organized PainPath summary</h2>
+        <h2 id="share-heading">Share your PainPath Health Summary</h2>
         <p class="muted">Create a FHIR document with your patient information and saved PainPath assessments. The SMART Health Link service hosts an encrypted copy that can be opened by a compatible viewer. Review the information first, then share the link only with the healthcare professional or other recipient you intend.</p>
         <div class="actions">
-          <button id="share" type="button">Create PainPath Summary SMART Health Link</button>
+          <button id="share" type="button">Create a secure sharing link</button>
           <span id="share-status" class="muted" role="status" aria-live="polite"></span>
         </div>
         <label for="share-link" style="margin-top:.8rem">PainPath summary viewer URL</label>
@@ -284,7 +284,7 @@
     var currentQuestionnaireResponses = [];
 
     // This completes the SMART sign-in flow and reads the signed-in Patient.
-    // It retrieves Patient demographics, pain assessments, and saved provider reports.
+    // It retrieves Patient demographics, pain assessments, and saved PainPath Health Summaries.
     FHIR.oauth2.ready()
       .then(async function (client) {
         var patient = await client.patient.read();
@@ -645,7 +645,7 @@
 
       if (!entries.length) {
         currentReport =
-          "PainPath — My Symptom Notes for a Healthcare Conversation\n\nNo PainPath assessments were retrieved from the FHIR server for this patient. Once you record assessments, you can prepare an organized summary here.";
+          "PainPath Health Summary — My Symptom Notes for a Healthcare Conversation\n\nNo PainPath assessments were retrieved from the FHIR server for this patient. Once you record assessments, you can prepare an organized summary here.";
       } else {
         var ordered = entries.slice().sort(function (a, b) {
           return (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""));
@@ -674,9 +674,9 @@
         var patient = currentSummary.patient;
 
         var lines = [
-          "PainPath — My Organized Pain and Discomfort Summary",
+          "PainPath Health Summary — My Organized Pain and Discomfort Summary",
           "Patient: " + formatName(patient),
-          "Report created: " + new Date().toLocaleString(),
+          "Summary created: " + new Date().toLocaleString(),
           "Assessment period: " + formatJournalDate(ordered[0].date) + " to " + formatJournalDate(ordered[ordered.length - 1].date),
           "Number of assessments: " + ordered.length,
           "Average pain/discomfort level: " + avg.toFixed(1) + " out of 10",
@@ -731,7 +731,7 @@
       document.getElementById("copy-report").disabled = false;
       document.getElementById("save-report").disabled = false;
       document.getElementById("report-status").textContent =
-        "Report generated. Review it for accuracy before sharing or saving.";
+        "PainPath Health Summary created. Review it for accuracy before sharing or saving.";
     }
 
     // Converts report text into UTF-8-safe Base64 for a FHIR Attachment.
@@ -769,23 +769,23 @@
       var status = document.getElementById("report-status");
 
       if (!currentClient || !currentSummary || !currentSummary.patient) {
-        status.textContent = "Sign in to a patient record before saving a report.";
+        status.textContent = "Sign in to a patient record before saving a Health Summary.";
         return;
       }
 
       if (!currentReport.trim()) {
-        status.textContent = "Prepare the provider report before saving it.";
+        status.textContent = "Create your PainPath Health Summary before saving it.";
         return;
       }
 
       if (currentReportSaved) {
-        status.textContent = "This report has already been saved to the FHIR server.";
+        status.textContent = "This PainPath Health Summary has already been saved to the FHIR server.";
         button.disabled = true;
         return;
       }
 
       button.disabled = true;
-      status.textContent = "Saving your provider report to the FHIR server…";
+      status.textContent = "Saving your PainPath Health Summary to the FHIR server…";
 
       var now = new Date();
       var patientId = currentClient.patient.id;
@@ -800,7 +800,7 @@
         status: "current",
         docStatus: "final",
         type: {
-          text: "PainPath provider conversation report"
+          text: "PainPath Health Summary for a healthcare conversation"
         },
         subject: {
           reference: "Patient/" + patientId
@@ -816,7 +816,7 @@
             contentType: "text/plain",
             language: "en",
             data: utf8ToBase64(currentReport),
-            title: "PainPath Provider Report",
+            title: "PainPath Health Summary",
             creation: now.toISOString()
           }
         }]
@@ -829,7 +829,7 @@
         button.disabled = true;
 
         status.textContent =
-          "Your provider report was saved to the FHIR server."
+          "Your PainPath Health Summary was saved to the FHIR server."
           + (created && created.id ? " DocumentReference ID: " + created.id : "");
 
         await loadSavedReports(currentClient, patientId);
@@ -839,19 +839,19 @@
         button.disabled = false;
 
         status.textContent =
-          "The FHIR server did not accept the provider report. "
+          "The FHIR server did not accept the PainPath Health Summary. "
           + "Check that DocumentReference read and write permissions have been added "
           + "and that the server supports saving DocumentReference resources. "
           + readableError(error);
       }
     }
 
-    // Retrieves this Patient's previously saved PainPath provider reports.
+    // Retrieves this Patient's previously saved PainPath Health Summaries.
     async function loadSavedReports(client, patientId) {
       var status = document.getElementById("saved-reports-status");
       var list = document.getElementById("saved-reports-list");
 
-      status.textContent = "Checking the FHIR server for saved PainPath reports…";
+      status.textContent = "Checking the FHIR server for saved PainPath Health Summaries…";
       list.textContent = "";
       savedReportResources = [];
 
@@ -878,7 +878,7 @@
           bundle = next ? await client.request(next.url) : null;
         }
 
-        // Only show documents created by this PainPath report feature.
+        // Only show documents created by this PainPath Health Summary feature.
         savedReportResources = resources.filter(function (resource) {
           return Array.isArray(resource.identifier) &&
             resource.identifier.some(function (identifier) {
@@ -900,13 +900,13 @@
 
       } catch (error) {
         status.textContent =
-          "Saved reports could not be retrieved. The FHIR server may not support "
+          "Saved Health Summaries could not be retrieved. The FHIR server may not support "
           + "DocumentReference search, or the app may not yet have permission to read it. "
           + readableError(error);
       }
     }
 
-    // Displays saved reports and provides a button to open each report.
+    // Displays saved Health Summaries and provides a button to open each summary.
     function renderSavedReports() {
       var status = document.getElementById("saved-reports-status");
       var list = document.getElementById("saved-reports-list");
@@ -915,19 +915,19 @@
 
       if (!savedReportResources.length) {
         status.textContent =
-          "No previously saved PainPath provider reports were found for this patient.";
+          "No previously saved PainPath Health Summaries were found for this patient.";
         return;
       }
 
       status.textContent =
-        savedReportResources.length + " saved PainPath provider report(s) found on the FHIR server.";
+        savedReportResources.length + " saved PainPath Health Summary item(s) found on the FHIR server.";
 
       savedReportResources.forEach(function (resource) {
         var card = document.createElement("article");
         card.className = "entry-card";
 
         var heading = document.createElement("h3");
-        heading.textContent = "PainPath Provider Report";
+        heading.textContent = "PainPath Health Summary";
         card.appendChild(heading);
 
         var dateLine = document.createElement("p");
@@ -940,7 +940,7 @@
         var openButton = document.createElement("button");
         openButton.type = "button";
         openButton.className = "secondary";
-        openButton.textContent = "Open saved report";
+        openButton.textContent = "Open saved summary";
 
         openButton.addEventListener("click", function () {
           openSavedReport(resource);
@@ -960,7 +960,7 @@
 
       if (!attachment || !attachment.data) {
         document.getElementById("saved-reports-status").textContent =
-          "This saved document does not contain readable report text.";
+          "This saved document does not contain readable Health Summary text.";
         return;
       }
 
@@ -974,7 +974,7 @@
         document.getElementById("save-report").disabled = true;
 
         document.getElementById("report-status").textContent =
-          "Previously saved report opened from the FHIR server. You can review, download, or copy it.";
+          "Previously saved PainPath Health Summary opened from the FHIR server. You can review, download, or copy it.";
 
         document.getElementById("report-heading").scrollIntoView({
           behavior: "smooth",
@@ -983,7 +983,7 @@
 
       } catch (error) {
         document.getElementById("saved-reports-status").textContent =
-          "The saved report was found, but its text could not be opened. "
+          "The saved Health Summary was found, but its text could not be opened. "
           + readableError(error);
       }
     }
@@ -996,13 +996,13 @@
       var link = document.createElement("a");
 
       link.href = url;
-      link.download = "painpath-symptom-report.txt";
+      link.download = "painpath-health-summary.txt";
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
 
-      document.getElementById("report-status").textContent = "Report downloaded.";
+      document.getElementById("report-status").textContent = "PainPath Health Summary downloaded.";
     }
 
     async function copyReport() {
@@ -1011,10 +1011,10 @@
       try {
         await navigator.clipboard.writeText(currentReport);
         document.getElementById("report-status").textContent =
-          "Report copied to clipboard.";
+          "PainPath Health Summary copied to clipboard.";
       } catch (error) {
         document.getElementById("report-status").textContent =
-          "Copy is unavailable here. Select the report text and copy it manually.";
+          "Copy is unavailable here. Select the summary text and copy it manually.";
       }
     }
 
@@ -1290,7 +1290,7 @@
     });
 
     // Signs out of the local SMART app session and returns to the signed-out landing page.
-    // Pain assessments and saved provider reports remain on the FHIR server.
+    // Pain assessments and saved PainPath Health Summaries remain on the FHIR server.
     document.getElementById("sign-out").addEventListener("click", function (event) {
       event.preventDefault();
       sessionStorage.clear();
