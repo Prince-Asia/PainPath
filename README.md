@@ -9,7 +9,7 @@ PainPath is a patient-facing SMART on FHIR R4 demonstration app. A patient signs
 
 - Reads the authorized Patient resource and displays basic patient information.
 
-- Retrieves selected Observation results by LOINC code, including height, blood pressure, HDL, and LDL when those results exist in the sandbox record.
+- Captures patient-reported pain severity using a 0–10 pain scale, along with pain location, symptoms, triggers.
 
 - Saves daily pain and discomfort assessments as FHIR `QuestionnaireResponse` resources.
 
