@@ -549,7 +549,114 @@
       }
     }
 
+    // Displays the retrieved assessments and calculates the symptom-history metrics.
     function renderJournal(entries) {
+      currentEntries = Array.isArray(entries) ? entries.slice() : [];
+
+      var count = currentEntries.length;
+      var countNode = document.getElementById("entry-count");
+      var averageNode = document.getElementById("average-severity");
+      var highestNode = document.getElementById("highest-severity");
+      var triggerNode = document.getElementById("common-trigger");
+      var emptyNode = document.getElementById("journal-empty");
+      var listNode = document.getElementById("journal-entries");
+
+      countNode.textContent = String(count);
+      listNode.textContent = "";
+
+      if (count === 0) {
+        averageNode.textContent = "—";
+        highestNode.textContent = "—";
+        triggerNode.textContent = "Not noted";
+        emptyNode.textContent =
+          "No daily assessments have been recorded yet. Your saved assessments will appear here.";
+        emptyNode.hidden = false;
+        return;
+      }
+
+      var totalSeverity = currentEntries.reduce(function (total, entry) {
+        return total + Number(entry.severity || 0);
+      }, 0);
+
+      var highestSeverity = Math.max.apply(
+        null,
+        currentEntries.map(function (entry) {
+          return Number(entry.severity || 0);
+        })
+      );
+
+      averageNode.textContent = (totalSeverity / count).toFixed(1);
+      highestNode.textContent = String(highestSeverity);
+
+      var triggerCounts = {};
+
+      currentEntries.forEach(function (entry) {
+        splitTags(entry.triggers).forEach(function (tag) {
+          var normalized = tag.toLowerCase();
+
+          if (!triggerCounts[normalized]) {
+            triggerCounts[normalized] = {
+              label: tag,
+              count: 0
+            };
+          }
+
+          triggerCounts[normalized].count++;
+        });
+      });
+
+      var triggerKeys = Object.keys(triggerCounts).sort(function (a, b) {
+        return triggerCounts[b].count - triggerCounts[a].count;
+      });
+
+      triggerNode.textContent = triggerKeys.length
+        ? triggerCounts[triggerKeys[0]].label
+        : "Not noted";
+
+      emptyNode.hidden = true;
+
+      currentEntries.forEach(function (entry) {
+        var card = document.createElement("article");
+        card.className = "entry-card";
+
+        var heading = document.createElement("h3");
+        heading.textContent = formatJournalDate(entry.date)
+          + (entry.time ? " at " + entry.time : "");
+        card.appendChild(heading);
+
+        var meta = document.createElement("p");
+        meta.className = "entry-meta";
+        meta.textContent = "Pain or discomfort level: "
+          + entry.severity + "/10";
+        card.appendChild(meta);
+
+        if (entry.location) {
+          addEntryLine(card, "Location: " + entry.location);
+        }
+
+        if (entry.symptoms) {
+          addEntryLine(card, "Symptoms: " + entry.symptoms);
+        }
+
+        if (entry.triggers) {
+          addEntryLine(card, "Possible triggers: " + entry.triggers);
+        }
+
+        if (entry.impact) {
+          addEntryLine(card, "Effect on daily activities: " + entry.impact);
+        }
+
+        if (entry.relief) {
+          addEntryLine(card, "What seemed to help: " + entry.relief);
+        }
+
+        if (entry.notes) {
+          addEntryLine(card, "Additional notes: " + entry.notes);
+        }
+
+        listNode.appendChild(card);
+      });
+    }
 
     function addEntryLine(parent, text) {
       var line = document.createElement("p");
